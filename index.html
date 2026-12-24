@@ -443,6 +443,8 @@
       .context-options .variation-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
     }
 
+    .stage.styling .outfit-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .stage.styling .outfit-links button { padding-inline: 3px; }
     .outfit-links {
       display: flex;
       flex-wrap: wrap;
@@ -486,7 +488,10 @@
       .stage.fitting .detail-card { order: 1; margin-top: 6px; padding: 7px 12px; }
       .stage.fitting .detail-card :is(.identity-preview, .step, .mini-meta, .detail-copy) { display: none; }
       .stage.fitting .detail-name { font-size: 1rem; text-align: center; }
-      .stage.fitting .outfit-links { display: grid; grid-template-columns: repeat(2, 1fr); }
+      .stage.fitting:not(.styling) .outfit-links { display: grid; grid-template-columns: repeat(2, 1fr); }
+      .stage.styling .main-preview { min-height: clamp(255px, 35vh, 340px); }
+      .stage.styling .thumb-grid[data-view="portrait"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .stage.styling .thumb-grid[data-view="portrait"] .thumb { grid-template-rows: 86px auto; padding: 4px; }
       .stage.fitting .outfit-links button { padding: 5px 7px; }
       .stage.fitting .thumb-grid[data-view="clothes"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
       .stage.fitting .thumb-grid[data-view="clothes"] .thumb { grid-template-rows: 70px auto; padding: 4px; }
@@ -789,6 +794,23 @@
       background: var(--teal);
     }
 
+    .output-format {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: -4px 0 0;
+      color: var(--teal-dark);
+      font-size: .86rem;
+      font-weight: 800;
+    }
+    .output-format::before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: conic-gradient(#cad6df 25%, white 0 50%, #cad6df 0 75%, white 0) 0 0 / 8px 8px;
+    }
     .summary {
       margin: 0;
       padding: 11px 12px;
@@ -1116,10 +1138,23 @@
       color: var(--teal-dark);
     }
     #pickImage:hover, #pickImage.dragging { background: #dcf7f3; }
+    #pickImage[data-backdrop="light"] img { background: #fff; }
+    #pickImage[data-backdrop="dark"] img { background: #263348; }
+    .backdrop-check {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: .85rem;
+      color: var(--muted);
+    }
+    .backdrop-check .reset-btn { flex: none; width: auto; padding: 7px 10px; }
+    .backdrop-check [aria-pressed="true"] { background: #263348; color: white; }
     #pickHint, #referenceControls { display: grid; gap: 10px; justify-items: center; }
     #pickHint small { color: var(--muted); font-weight: 500; line-height: 1.6; word-break: keep-all; }
     #referenceControls > * { width: 100%; margin: 0; }
-    #referenceImage { width: 100%; height: 260px; object-fit: contain; }
+    #referenceImage { max-width: 100%; max-height: 260px; object-fit: contain; }
     #imageStatus { color: var(--teal-dark); overflow-wrap: anywhere; }
     .formats { background: #f1f5f9; border: none; }
     .formats [aria-pressed="true"] {
@@ -1203,7 +1238,7 @@
       .hero-sample img { width: 36px; }
       .hero-sample span span { display: none; }
       #pickImage { min-height: 138px; }
-      #referenceImage { height: 180px; }
+      #referenceImage { max-height: 180px; }
       .variations, .reference { padding: 12px; }
       .formats button, .workflow button { font-size: .84rem; gap: 5px; }
       .variation-grid { grid-template-columns: repeat(auto-fit, minmax(80px,1fr)); }
@@ -1264,7 +1299,7 @@
           <button class="mobile-back" type="button" id="mobileBackToCategories">카테고리로 돌아가기</button>
         </div>
 
-        <nav class="outfit-links" id="outfitLinks" hidden aria-label="코디 바꾸기"></nav>
+        <nav class="outfit-links" id="outfitLinks" hidden aria-label="머리와 코디 바꾸기"></nav>
         <div class="preview-zone">
           <div class="main-preview" id="mainPreview" aria-label="선택 옵션 미리보기"></div>
           <div class="detail-card">
@@ -1304,6 +1339,10 @@
         <input type="file" id="referenceFile" accept="image/png,image/jpeg,image/webp" hidden>
         <button class="reset-btn" type="button" id="trySample">예시 캐릭터로 연습하기</button>
         <div id="referenceControls" hidden>
+          <div class="backdrop-check">
+            <span>투명 영역 확인</span>
+            <button class="reset-btn" type="button" id="toggleBackdrop" aria-controls="pickImage" aria-pressed="false">어두운 배경</button>
+          </div>
           <button class="action" id="copyReference" type="button">기준 이미지 복사</button>
           <div class="reset-row">
             <button class="reset-btn" id="replaceImage" type="button">교체</button>
@@ -1328,6 +1367,7 @@
       <aside class="panel result" aria-label="생성 결과">
         <div class="result-resizer" id="resultResizer" role="separator" aria-label="생성 결과 영역 폭 조절" aria-orientation="vertical" tabindex="0"></div>
         <h2 id="resultTitle" tabindex="-1">기본 캐릭터 프롬프트</h2>
+        <p class="output-format">투명 배경 PNG 요청</p>
         <p class="summary" id="summary"></p>
         <div id="selectedReferences" hidden>
           <p class="step">선택한 외형 예시 <span>눌러서 다시 보기</span></p>
@@ -1355,17 +1395,19 @@
         </div>
         <div class="toast" id="toast" aria-live="polite"></div>
         <div class="next-step">
-          <p class="helper">프롬프트를 이미지 생성 AI에 붙여넣고, 마음에 드는 캐릭터 이미지를 저장하세요.</p>
+          <p class="helper">이미지 생성 AI에 프롬프트를 붙여넣으세요. 배경 설정이 있으면 ‘투명’을 선택하고 PNG로 저장하세요.</p>
           <button class="action" id="nextStep" type="button">저장한 이미지로 표정·동작 바꾸기 →</button>
         </div>
-        <p id="attachGuide" class="helper" hidden>먼저 이미지 생성 AI에 기준 이미지를 첨부한 뒤, 영어 또는 한국어 프롬프트를 복사해 붙여넣으세요. 프롬프트에는 이미지가 포함되지 않아요.</p>
+        <p id="attachGuide" class="helper" hidden>이미지 생성 AI에 기준 이미지를 첨부하고 프롬프트를 붙여넣으세요. 배경 설정이 있으면 ‘투명’을 선택하고 PNG로 저장하세요.</p>
 
       </aside>
     </main>
   </div>
 
-  <script src="wardrobe.js"></script>
+  <script src="wardrobe.js?v=figure-2"></script>
   <script>
+    const transparentEn = "Export a PNG with a fully transparent background (alpha channel). Keep the character, clothing and props opaque, including white details. Leave clear margins around the silhouette. Do not draw a backdrop, checkerboard, floor or cast shadow.";
+    const transparentKo = "투명 배경 PNG로 출력하세요. 배경은 알파값 0으로 비우고 캐릭터와 의상, 소품의 흰색 부분도 불투명하게 유지하세요. 윤곽 주위에 투명 여백을 두고 배경 무늬, 체크무늬, 바닥과 바닥 그림자는 그리지 마세요.";
     const samplePromptEn = "Korean webtoon style SNS profile character, a cute black-haired character with round glasses, wearing a dark hoodie, gray rolled-up jeans, and black sneakers, sitting cross-legged in front of a large smartphone social media profile screen, smiling and making a peace sign, clean line art, soft cel shading, friendly profile mood, centered square composition, no readable text";
     const samplePromptKo = "한국 웹툰 스타일 SNS 프로필 캐릭터, 검은 머리와 둥근 안경을 쓴 귀여운 캐릭터, 어두운 후드티와 회색 롤업 청바지, 검정 운동화를 착용, 커다란 스마트폰 SNS 프로필 화면 앞에 양반다리로 앉아 미소 지으며 브이 포즈를 하는 모습, 깔끔한 선화, 부드러운 셀 채색, 친근한 프로필 분위기, 정사각형 중앙 배치, 읽을 수 있는 글자 없음";
 
@@ -1393,9 +1435,9 @@
         desc: "캐릭터를 어디에 쓸지 정하고, 그 용도에 맞는 프롬프트를 추가합니다.",
         options: [
           ["SNS 프로필", "SNS profile character, clean social profile mood, friendly profile character, square composition", "usage_sns.png", "SNS 프로필 이미지에 어울리는 구성"],
-          ["스티커", "clean digital sticker character, bold readable silhouette, sticker-like centered composition, no background clutter", "usage_sticker.png", "디지털 스티커처럼 또렷한 실루엣과 단순한 구성"],
-          ["굿즈 캐릭터", "merchandise character illustration, clean centered character, print-friendly composition, simple background, no text", "usage_merch.png", "굿즈 제작에 쓰기 좋은 단독 캐릭터 구성"],
-          ["교육자료 삽화", "educational material character illustration, clear friendly character, easy-to-understand pose, clean white background, no text", "usage_education.png", "수업 자료와 활동지에 넣기 좋은 삽화 구성"]
+          ["스티커", "clean digital sticker character, bold readable silhouette, sticker-like centered composition", "usage_sticker.png", "디지털 스티커처럼 또렷한 실루엣과 단순한 구성"],
+          ["굿즈 캐릭터", "merchandise character illustration, clean centered character, print-friendly composition, no text", "usage_merch.png", "굿즈 제작에 쓰기 좋은 단독 캐릭터 구성"],
+          ["교육자료 삽화", "educational material character illustration, clear friendly character, easy-to-understand pose, no text", "usage_education.png", "수업 자료와 활동지에 넣기 좋은 삽화 구성"]
         ]
       },
       {
@@ -1404,7 +1446,7 @@
         folder: "graphic",
         rule: "스타일만 다시 그리기",
         desc: "그림체를 고르면 성별과 나이, 체형, 얼굴, 머리, 안경 예시가 함께 바뀌어요.",
-        template: "Redraw this same character in {value}, same outfit and pose, white background, no text.",
+        template: "Redraw this same character in {value}, same outfit and pose, no text." + " " + transparentEn,
         options: [
           ["3D 입체", "3D rendered character, soft studio lighting", "graphic_3d.png", "부드러운 스튜디오 조명의 3D 입체 캐릭터"],
           ["3D 애니메이션", "stylized 3D animated character, big expressive eyes, glossy", "graphic_3danim.png", "크고 표현력 있는 눈의 3D 애니메이션 스타일"],
@@ -1420,7 +1462,7 @@
         folder: "sns",
         rule: "SNS 플랫폼만 변경",
         desc: "대표 SNS 플랫폼에 어울리는 프로필용 예시입니다.",
-        template: "Use this character as a profile character for {value}, clean social profile mood, white background, no text.",
+        template: "Use this character as a profile character for {value}, clean social profile mood, no text." + " " + transparentEn,
         options: [
           ["인스타그램", "Instagram profile", "sns_instagram.png", "인스타그램 프로필에 어울리는 느낌"],
           ["페이스북", "Facebook profile", "sns_facebook.png", "페이스북 프로필에 어울리는 느낌"],
@@ -1434,7 +1476,7 @@
         folder: "viewpoint",
         rule: "카메라 시점만 변경",
         desc: "같은 캐릭터의 카메라 방향만 바꾸는 예시입니다.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the camera view: {value}. Full body, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the camera view: {value}. Full body, centered, no text." + " " + transparentEn,
         options: [
           ["정면뷰", "front view", "viewpoint_front.png", "캐릭터를 정면에서 봅니다."],
           ["측면뷰", "side view", "viewpoint_side.png", "캐릭터를 옆에서 봅니다."],
@@ -1448,7 +1490,7 @@
         folder: "pose",
         rule: "포즈와 상황만 변경",
         desc: "선택한 성별 캐릭터에 맞춰 포즈나 상황만 바꾸는 예시입니다.",
-        template: "Keep this exact same character style, lighting, white background. Change ONLY the pose or situation to: {value}. Full body, centered, no text.",
+        template: "Keep this exact same character style, lighting. Change ONLY the pose or situation to: {value}. Full body, centered, no text." + " " + transparentEn,
         options: [
           ["손 흔들기", "waving one hand in greeting", "pose_wave.png", "손을 흔들며 인사하는 모습"],
           ["엄지척", "giving a thumbs-up", "pose_thumbs_up.png", "엄지를 치켜든 모습"],
@@ -1483,7 +1525,7 @@
         folder: "feeling",
         rule: "얼굴 표정만 변경",
         desc: "얼굴과 몸의 나머지 특징은 유지하고 감정만 바꾸는 예시입니다.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the facial expression: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the facial expression: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["미소", "smiling", "feeling_smiling.png", "편안하게 웃는 표정"],
           ["활짝 웃음", "grinning", "feeling_grinning.png", "이를 보이며 활짝 웃는 표정"],
@@ -1511,7 +1553,7 @@
         folder: "face",
         rule: "얼굴형만 변경",
         desc: "얼굴 윤곽만 달라지는 예시입니다.",
-        template: "Keep this exact same character (same body, pose, lighting, white background). Change ONLY the face shape: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same body, pose, lighting). Change ONLY the face shape: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["타원형", "oval face shape", "face_oval.png", "부드러운 타원형 얼굴"],
           ["사각형", "square face shape", "face_square.png", "각이 있는 사각형 얼굴"],
@@ -1525,7 +1567,7 @@
         folder: "body",
         rule: "몸의 비율과 체형만 변경",
         desc: "같은 캐릭터의 전체 실루엣만 바꾸는 예시입니다.",
-        template: "Keep this exact same character (same face, hairstyle, outfit style, lighting, white background). Change ONLY the body type: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, hairstyle, outfit style, lighting). Change ONLY the body type: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["평범한", "average build", "body_average.png", "가장 기본적인 체형"],
           ["마른", "skinny", "body_skinny.png", "가늘고 마른 체형"],
@@ -1542,8 +1584,8 @@
         label: "머리 모양",
         folder: "hair",
         rule: "헤어스타일만 변경",
-        desc: "머리 모양만 바뀌는 대표 예시입니다.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the hairstyle: {value}. Full body, front view, centered, plain white background, no text.",
+        desc: "머리를 바꿔도 선택한 머리색과 안경은 그대로 유지돼요.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the hairstyle: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["짧은 머리", "short haircut without bangs", "hair_short.png", "앞머리 없이 깔끔한 짧은 머리"],
           ["중간 가르마 머리", "center-parted layered hair", "hair_center.png", "가운데 가르마가 있는 레이어드 머리"],
@@ -1562,7 +1604,7 @@
         folder: "haircolor",
         rule: "머리색만 변경",
         desc: "머리 형태는 유지하고 색만 바꾸는 예시입니다.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the hair color: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the hair color: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["검정", "black", "haircolor_black.png", "기본 검정 머리", "black"],
           ["금발", "blonde", "haircolor_blonde.png", "밝은 금발 머리", "yellow"],
@@ -1580,7 +1622,7 @@
         folder: "gender",
         rule: "캐릭터 타입만 변경",
         desc: "선택한 그림체와 나이에 맞춰 성별을 비교해 보세요.",
-        template: "Keep this exact same character style, lighting, white background. Change ONLY the character type to: {value}. Full body, front view, centered, no text.",
+        template: "Keep this exact same character style, lighting. Change ONLY the character type to: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["남성", "man", "gender_man.png", "성인 남성 캐릭터"],
           ["여성", "woman", "gender_woman.png", "성인 여성 캐릭터"]
@@ -1592,7 +1634,7 @@
         folder: "age",
         rule: "겉보기 나이만 변경",
         desc: "선택한 그림체와 성별로 10대부터 70대까지 비교해 보세요.",
-        template: "Keep this exact same character style, pose, lighting, white background. Change ONLY the apparent age to: {value}. Full body, front view, centered, no text.",
+        template: "Keep this exact same character style, pose, lighting. Change ONLY the apparent age to: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["10대", "10s", "age_10.png", "10대처럼 보이는 캐릭터"],
           ["20대", "20s", "age_20.png", "20대처럼 보이는 캐릭터"],
@@ -1609,7 +1651,7 @@
         folder: "glasses",
         rule: "안경만 변경",
         desc: "같은 그림체와 성별로 안경테의 모양을 비교하세요.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the glasses: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the glasses: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["안경 없음", "without glasses", "BASE.png", "안경을 쓰지 않은 모습"],
           ["동그란 안경", "round glasses", "glasses_round.png", "동그란 프레임 안경"],
@@ -1625,7 +1667,7 @@
         folder: "top",
         rule: "상의만 변경",
         desc: "상의와 색을 고르면 지금 고른 하의와 신발에 맞춰 입어 봐요.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the top: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the top: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["후드티", "hoodie", "top_hoodie.png", "편한 후드티"],
           ["티셔츠", "T-shirt", "top_tshirt.png", "기본 티셔츠"],
@@ -1647,7 +1689,7 @@
         folder: "top",
         rule: "상의 색만 변경",
         desc: "선택한 상의의 색상만 바꾸는 옵션입니다.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the top clothing color to: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the top clothing color to: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         colorOnly: true,
         options: [
           ["흰색", "white top color", "topcolor_white.png", "깨끗한 흰색 상의", "white"],
@@ -1670,7 +1712,7 @@
         folder: "bottom",
         rule: "하의만 변경",
         desc: "고른 상의에 어울리는 하의와 색을 찾아보세요.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the bottom: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the bottom: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["청바지", "jeans", "bottom_jeans.png", "기본 청바지"],
           ["치마", "skirt", "bottom_skirt.png", "스커트"],
@@ -1689,7 +1731,7 @@
         folder: "bottom",
         rule: "하의 색만 변경",
         desc: "선택한 하의의 색상만 바꾸는 옵션입니다.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the bottom clothing color to: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the bottom clothing color to: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         colorOnly: true,
         options: [
           ["흰색", "white bottom color", "bottomcolor_white.png", "깨끗한 흰색 하의", "white"],
@@ -1712,7 +1754,7 @@
         folder: "shoes",
         rule: "신발만 변경",
         desc: "지금 입은 옷과 함께 신발의 모양과 색을 비교해 보세요.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the shoes: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the shoes: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         options: [
           ["기본 신발", "basic shoes", "shoes_basic.png", "단순한 기본 신발"],
           ["슬리퍼", "slippers", "shoes_slippers.png", "편한 슬리퍼"],
@@ -1732,7 +1774,7 @@
         folder: "shoes",
         rule: "신발 색만 변경",
         desc: "선택한 신발의 색상만 바꾸는 옵션입니다.",
-        template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the shoe color to: {value}. Full body, front view, centered, plain white background, no text.",
+        template: "Keep this exact same character (same face, body, pose, lighting). Change ONLY the shoe color to: {value}. Full body, front view, centered, no text." + " " + transparentEn,
         colorOnly: true,
         options: [
           ["흰색", "white shoe color", "shoescolor_white.png", "깨끗한 흰색 신발", "white"],
@@ -1772,6 +1814,8 @@
       "shoesColor"
     ];
     const categories = categoryOrder.map(key => allCategories.find(category => category.key === key));
+    const previewStyle = 2; // Unselected style uses webtoon artwork only for display.
+    const portraitKeys = ["hair", "haircolor", "glasses"];
     const identityKeys = ["graphic", "gender", "age"];
     const clothingKeys = ["top", "topColor", "bottom", "bottomColor", "shoes", "shoesColor"];
     const illustrationKeys = ["face", "body", "haircolor", "hair", "glasses"];
@@ -1822,11 +1866,7 @@
     const variationOptions = document.querySelector("#variationOptions");
     const copyButtons = document.querySelectorAll("[data-copy-target]");
     const jumpResult = document.querySelector("#jumpResult");
-    jumpResult.onclick = () => {
-      const title = document.querySelector("#resultTitle");
-      title.focus({ preventScroll: true });
-      title.scrollIntoView({ block: "start" });
-    };
+    jumpResult.onclick = showResult;
 
     setupResultResizer();
     setupMobileFlow();
@@ -1840,7 +1880,7 @@
 
     copySelectedImages.addEventListener("click", copySelectedImageSet);
     openSampleModal.addEventListener("click", () => {
-      sampleModal.classList.add("open");
+      navigate(() => sampleModal.classList.add("open"));
     });
     closeSampleModal.addEventListener("click", closeSampleDialog);
     sampleModal.addEventListener("click", event => {
@@ -1862,14 +1902,67 @@
       render();
     });
 
-    function setupMobileFlow() {
-      mobileBackToCategories.addEventListener("click", () => {
-        showMobilePanel("categories", true);
-      });
+    // History stores views, never a copy of the user's choices or uploaded image.
+    function currentView() {
+      return { builder: 1, mobilePanel, activeCategory, varying, format,
+        sample: sampleModal.classList.contains("open"), scroll: window.scrollY };
+    }
 
-      mobileResultJump.addEventListener("click", () => {
-        document.querySelector(".result").scrollIntoView({ behavior: "smooth", block: "start" });
+    function navigate(change, result = false) {
+      const previous = currentView();
+      const entry = history.state;
+      history.replaceState({ ...entry, ...previous }, "");
+      change();
+      const view = currentView();
+      const same = ["mobilePanel", "activeCategory", "varying", "format", "sample"]
+        .every(key => view[key] === previous[key]) && !!entry?.result === result;
+      if (same) return;
+      const depth = view.mobilePanel === "options" && !view.varying
+        ? (previous.varying ? 0 : (entry?.depth || 0) + 1) : 0;
+      history.pushState({ ...view, result, depth }, "");
+    }
+
+    function restoreView(view) {
+      if (view?.builder !== 1) return;
+      activeCategory = getCategory(view.activeCategory).key;
+      mobilePanel = view.mobilePanel;
+      format = view.format;
+      sampleModal.classList.toggle("open", view.sample);
+      switchStep(view.varying);
+      updateMobilePanel();
+      if (view.result) document.querySelector(".result").scrollIntoView({block:"start"});
+      else window.scrollTo({top:view.scroll, behavior:"instant"});
+    }
+
+    function showResult() {
+      navigate(() => {
+        const title = document.querySelector("#resultTitle");
+        title.focus({ preventScroll: true });
+        document.querySelector(".result").scrollIntoView({ block: "start" });
+      }, true);
+    }
+
+    function backToCategories() {
+      if (history.state?.depth) history.go(-history.state.depth);
+      else {
+        showMobilePanel("categories", true);
+        history.replaceState(currentView(), "");
+      }
+    }
+
+    function openCategory(key) {
+      navigate(() => {
+        activeCategory = key;
+        saveState();
+        render();
+        if (mobileQuery.matches) showMobilePanel("options", true);
+        else document.querySelector(".stage").scrollIntoView({block:"nearest"});
       });
+    }
+
+    function setupMobileFlow() {
+      mobileBackToCategories.addEventListener("click", backToCategories);
+      mobileResultJump.addEventListener("click", showResult);
 
       const onMobileChange = () => updateMobilePanel();
       if (mobileQuery.addEventListener) {
@@ -2037,15 +2130,12 @@
 
     function renderCategories() {
       const mobileCharacter = document.querySelector("#mobileCharacter");
-      const activeDetail = illustrationKeys.includes(activeCategory) && state.selections[activeCategory] !== null;
-      const showLook = clothingKeys.includes(activeCategory);
-      mobileCharacter.hidden = !showLook && !activeDetail && !identityKeys.some(key => state.selections[key] !== null);
+      const showLook = hasLook() || isFitting(activeCategory);
+      const showBody = state.selections.body !== null;
+      mobileCharacter.hidden = !showLook && !showBody && !identityKeys.some(key => state.selections[key] !== null);
       if (!mobileCharacter.hidden) {
-        const category = getCategory(activeCategory);
-        const label = activeDetail ? [styleCaption(), getSelected(category)[0]].join(" · ") : identityCaption();
-        const path = activeDetail ? optionPath(activeCategory, state.selections[activeCategory]) : personPath();
-        if (showLook) mobileCharacter.replaceChildren(outfitPreview(outfitModel()), styleCaption() + " · 코디");
-        else mobileCharacter.replaceChildren(optionImage(path, ""), label);
+        const path = showBody ? optionPath("body", state.selections.body) : personPath();
+        mobileCharacter.replaceChildren(showLook ? outfitPreview(outfitModel()) : optionImage(path, ""), identityCaption());
       }
       categoryList.innerHTML = "";
       categoryCount.textContent = `${categories.length}개`;
@@ -2057,12 +2147,7 @@
         button.className = `category-btn${category.key === activeCategory ? " active" : ""}`;
         const selectedLabel = selected ? selected[0] : "";
         button.innerHTML = `<span>${category.label}</span><small class="${selected ? "" : "empty"}">${selectedLabel}</small>`;
-        button.addEventListener("click", () => {
-          activeCategory = category.key;
-          saveState();
-          render();
-          if (mobileQuery.matches) showMobilePanel("options", true);
-        });
+        button.addEventListener("click", () => openCategory(category.key));
         categoryList.appendChild(button);
       });
     }
@@ -2083,11 +2168,26 @@
         optionName.textContent = [color?.[0], item?.[0]].filter(Boolean).join(" ") || "기본 코디";
         optionDesc.textContent = selected?.[3] || "아래에서 모양이나 색을 골라 보세요.";
         englishValue.textContent = [color?.[1]?.split(" ")[0], item?.[1]].filter(Boolean).join(" ");
-        changeRule.textContent = "기본 얼굴에 옷과 색을 맞춰 보는 예시예요. 선택한 머리와 안경은 최종 프롬프트에 반영돼요.";
+        changeRule.textContent = "머리와 안경, 의상을 함께 입혀 본 모습이에요.";
         document.querySelector("#identityPreview").hidden = false;
         document.querySelector("#identityImage").replaceChildren(outfitPreview(model, key, optionName.textContent));
         document.querySelector("#identityCaption").textContent = garment.label + " 미리보기";
         mainPreview.replaceChildren(outfitPreview(model));
+        renderThumbs(category);
+        return;
+      }
+      if (hasLook() || portraitKeys.includes(category.key)) {
+        const option = selected && optionObject(category, selected, selectedIndex(category));
+        optionName.textContent = option?.ko || "선택 안 함";
+        optionDesc.textContent = option?.desc || "아래에서 원하는 옵션을 골라 보세요.";
+        englishValue.textContent = option?.en || "";
+        changeRule.textContent = "선택한 외형과 코디를 조합한 미리보기예요. 고른 항목만 프롬프트에 들어가요.";
+        document.querySelector("#identityPreview").hidden = !option;
+        if (option) {
+          document.querySelector("#identityImage").replaceChildren(optionImage(option.path, option.ko));
+          document.querySelector("#identityCaption").textContent = category.label + " 예시";
+        }
+        mainPreview.replaceChildren(outfitPreview(outfitModel()));
         renderThumbs(category);
         return;
       }
@@ -2125,11 +2225,11 @@
     // Unselected fields use preview defaults only. Never add these to the prompt.
     function personPath(overrides = {}) {
       const { graphic, gender, age } = { ...state.selections, ...overrides };
-      return `assets/options/people/${graphic ?? 0}-${gender === 1 ? "f" : "m"}-${age ?? 1}.webp`;
+      return `assets/options/people/${graphic ?? previewStyle}-${gender === 1 ? "f" : "m"}-${age ?? 1}.webp`;
     }
 
     function styleCaption() {
-      return [getCategory("graphic").options[state.selections.graphic ?? 0][0],
+      return [getCategory("graphic").options[state.selections.graphic ?? previewStyle][0],
         getCategory("gender").options[state.selections.gender ?? 0][0]].join(" · ");
     }
 
@@ -2137,11 +2237,11 @@
       return [styleCaption(), getCategory("age").options[state.selections.age ?? 1][0]].join(" · ");
     }
 
-    function optionPath(key, index) {
+    function optionPath(key, index, selection = state.selections) {
       if (identityKeys.includes(key)) return personPath({ [key]: index });
-      const sex = state.selections.gender === 1 ? "f" : "m";
+      const sex = selection.gender === 1 ? "f" : "m";
       if (illustrationKeys.includes(key)) {
-        return `assets/options/${key}/${state.selections.graphic ?? 0}-${sex}-${index}.webp`;
+        return `assets/options/${key}/${selection.graphic ?? previewStyle}-${sex}-${index}.webp`;
       }
       const prefix = ["viewpoint", "feeling", "pose"].includes(key) ? sex + "-" : "";
       return `assets/options/${key}/${prefix}${index}.webp`;
@@ -2168,27 +2268,21 @@
       const references = entries.filter(({ category }) => illustrationKeys.includes(category.key));
       const container = document.querySelector("#selectedReferences");
       const list = document.querySelector("#referenceList");
-      container.hidden = !references.length && !hasOutfit();
+      container.hidden = !references.length && !hasLook();
       list.replaceChildren();
       for (const { category, option } of references) {
         const button = document.createElement("button");
         button.type = "button";
         button.setAttribute("aria-label", category.label + " " + option.ko + " 다시 보기");
         button.append(optionImage(option.path), option.ko);
-        button.onclick = () => {
-          activeCategory = category.key;
-          saveState();
-          render();
-          if (mobileQuery.matches) showMobilePanel("options", true);
-          else document.querySelector(".stage").scrollIntoView({ block: "nearest" });
-        };
+        button.onclick = () => openCategory(category.key);
         list.appendChild(button);
       }
-      if (hasOutfit()) {
+      if (hasLook()) {
         const button = document.createElement("button");
         button.type = "button";
-        button.append(outfitPreview(outfitModel()), "코디");
-        button.onclick = () => goToClothes("top");
+        button.append(outfitPreview(outfitModel()), "전체 모습");
+        button.onclick = () => openCategory(clothingKeys.some(key => state.selections[key] !== null) ? "top" : "hair");
         list.append(button);
       }
     }
@@ -2196,10 +2290,15 @@
     function outfitModel(overrides = {}) {
       const s = { ...state.selections, ...overrides };
       const model = {
-        graphic: s.graphic ?? 0, gender: s.gender ?? 0, age: s.age ?? 1, body: s.body ?? 0,
+        hair: s.hair, haircolor: s.haircolor, glasses: s.glasses, face: s.face,
+        graphic: s.graphic ?? previewStyle, gender: s.gender ?? 0, age: s.age ?? 1, body: s.body ?? 0,
         top: s.top ?? 1, bottom: s.bottom ?? 2, shoes: s.shoes ?? 9,
         hasBottom: s.bottom !== null || s.bottomColor !== null
       };
+      // Grey and white source hair needs a dark base for the colour swatches.
+      if (model.age >= 4 && model.hair === null && model.haircolor !== null) {
+        model.hair = model.gender ? (model.graphic === 0 ? 8 : 4) : 1;
+      }
       for (const key of ["topColor", "bottomColor", "shoesColor"]) {
         const raw = getCategory(key).options[s[key]];
         model[key] = raw ? colors[raw[4]] : "#ffffff";
@@ -2207,11 +2306,29 @@
       return model;
     }
 
-    function hasOutfit() {
-      return clothingKeys.some(key => state.selections[key] !== null);
+    function hasLook() {
+      return [...clothingKeys, ...portraitKeys].some(key => state.selections[key] !== null);
     }
 
-    function outfitPreview(model, focus = "", alt = "선택한 옷과 신발을 입은 코디 예시") {
+    function isFitting(key) {
+      return clothingKeys.includes(key) || portraitKeys.includes(key);
+    }
+
+    // Share the last head across the stage, the result and the mobile card.
+    let lastPortrait;
+    function fittedHead(model) {
+      const {graphic, gender, age, hair, haircolor, face} = model;
+      const id = [graphic, gender, age, hair, haircolor, face].join("/");
+      if (lastPortrait?.id === id) return lastPortrait.ready;
+      const path = hair == null ? "" : optionPath("hair", hair, model);
+      const cut = fittingCuts[graphic * 2 + gender][age];
+      const ready = Promise.all([loadImage(personPath(model)), path && loadImage(path)])
+        .then(([image, style]) => portraitLayer(model, image, style, cut));
+      lastPortrait = {id, ready};
+      return ready;
+    }
+
+    function outfitPreview(model, focus = "", alt = "선택한 머리, 안경, 의상을 조합한 전신 미리보기") {
       const canvas = document.createElement("canvas");
       canvas.className = "option-image" + (model.graphic === 5 ? " pixel" : "");
       canvas.setAttribute("role", "img");
@@ -2221,11 +2338,12 @@
         canvas.ready = Promise.resolve(canvas);
       } else {
         const path = personPath(model);
-        canvas.ready = loadImage(path).then(image => {
-          const cut = fittingCuts[model.graphic * 2 + model.gender][model.age];
-          drawLook(canvas, model, "", {image, cut});
+        canvas.ready = fittedHead(model).then(head => {
+          drawLook(canvas, model, "", head);
           return canvas;
-        }).catch(() => {
+        }).catch(error => {
+          lastPortrait = null;
+          console.warn("미리보기 그리기 실패", error);
           canvas.replaceWith(optionImage(path, "기준 캐릭터"));
           return null;
         });
@@ -2233,22 +2351,16 @@
       return canvas;
     }
 
-    function goToClothes(key) {
-      activeCategory = key;
-      saveState();
-      render();
-      if (mobileQuery.matches) showMobilePanel("options", true);
-      else document.querySelector(".stage").scrollIntoView({ block: "nearest" });
-    }
-
     function renderOutfitTools(key) {
       const links = document.querySelector("#outfitLinks");
-      links.hidden = !clothingKeys.includes(key);
+      const portrait = portraitKeys.includes(key);
+      links.hidden = !isFitting(key);
+      document.querySelector(".stage").classList.toggle("styling", portrait);
       document.querySelector(".stage").classList.toggle("fitting", !links.hidden);
       links.replaceChildren();
       if (links.hidden) return;
       const model = outfitModel();
-      for (const item of clothingKeys) {
+      for (const item of (portrait ? portraitKeys : clothingKeys)) {
         const cat = getCategory(item);
         const button = document.createElement("button");
         button.type = "button";
@@ -2259,7 +2371,7 @@
           button.append(dot);
         }
         button.append(cat.label);
-        button.onclick = () => goToClothes(item);
+        button.onclick = () => openCategory(item);
         links.append(button);
       }
     }
@@ -2267,11 +2379,13 @@
     function finishOptionPick(category) {
       saveState();
       render();
-      if (clothingKeys.includes(category.key)) {
+      if (isFitting(category.key)) {
         const stage = document.querySelector(".stage");
         stage.scrollTop = 0;
         if (mobileQuery.matches) showMobilePanel("options", true);
-      } else if (mobileQuery.matches) showMobilePanel("categories", true);
+      } else if (mobileQuery.matches) {
+        navigate(() => showMobilePanel("categories", true));
+      }
     }
 
     function renderThumbs(category) {
@@ -2327,31 +2441,35 @@
       const constraintsEn = [
         graphicEntry ? "Apply this selected graphic style consistently to the face, hair, outfit, and all changed parts" : "",
         "one full-body character standing naturally with arms relaxed at the sides",
+        state.selections.graphic === 2 ? "about five heads tall, with a natural neck and shoulder line and consistent linework and shading from face to shoes" : "",
         "a gentle smile",
         "front view",
         "no text",
         "centered composition",
-        "plain white background",
         "soft even lighting",
         "no unrelated brand names"
       ];
       const constraintsKo = [
         graphicEntry ? "표정, 머리, 의상 등 모든 선택 요소를 같은 그래픽 스타일로 통일" : "",
         "팔을 양옆에 편하게 내리고 자연스럽게 서 있는 전신 캐릭터 한 명",
+        state.selections.graphic === 2 ? "약 5등신의 균형 잡힌 비율, 목에서 어깨까지 자연스럽게 이어지는 윤곽, 얼굴부터 신발까지 일관된 선과 명암" : "",
         "옅은 미소",
         "정면",
         "가운데 배치",
-        "흰 배경",
         "부드러운 조명",
         "관련 없는 브랜드명 금지",
         "글자 없음"
       ];
 
-      mainPrompt.value = cleanPrompt([...englishParts, ...constraintsEn]);
-      koreanPrompt.value = cleanPromptKo([...koreanParts, ...constraintsKo]);
+      setPromptText(cleanPrompt([...englishParts, ...constraintsEn]), cleanPromptKo([...koreanParts, ...constraintsKo]));
       const choices = entries.map(({ option }) => option.ko).join(" · ");
       copySelectedImages.disabled = !entries.length;
       summary.textContent = ["기본 자세 · 옅은 미소 · 전신", choices].join("\n").trim();
+    }
+
+    function setPromptText(en, ko) {
+      mainPrompt.value = en ? en + "\n\n" + transparentEn : "";
+      koreanPrompt.value = ko ? ko + "\n\n" + transparentKo : "";
     }
 
     function switchStep(toVariations) {
@@ -2368,23 +2486,35 @@
       window.scrollTo(0, 0);
     }
 
-    baseStep.onclick = () => switchStep(false);
-    variationStep.onclick = document.querySelector("#nextStep").onclick = () => switchStep(true);
+    baseStep.onclick = () => navigate(() => {
+      if (varying && mobileQuery.matches) mobilePanel = "categories";
+      switchStep(false);
+    });
+    variationStep.onclick = document.querySelector("#nextStep").onclick = () => navigate(() => switchStep(true));
     const formats = document.querySelectorAll("[data-format]");
     formats.forEach(button => {
       button.onclick = () => {
-        format = button.dataset.format;
-        renderVariations();
+        navigate(() => {
+          format = button.dataset.format;
+          renderVariations();
+        });
       };
     });
 
     picker.onclick = document.querySelector("#replaceImage").onclick = () => referenceFile.click();
+    const toggleBackdrop = document.querySelector("#toggleBackdrop");
+    // The contrast check affects the preview only. Copy the original pixels.
+    function setBackdrop(dark) {
+      picker.dataset.backdrop = dark ? "dark" : "light";
+      toggleBackdrop.setAttribute("aria-pressed", String(dark));
+    }
+    toggleBackdrop.onclick = () => setBackdrop(picker.dataset.backdrop !== "dark");
     referenceFile.onchange = () => {
       if (referenceFile.files.length) setReference(referenceFile.files[0]);
       referenceFile.value = "";
     };
     document.querySelector("#trySample").onclick = () => {
-      if (hasOutfit()) {
+      if (hasLook()) {
         const preview = outfitPreview(outfitModel());
         setReference(preview);
         return;
@@ -2458,6 +2588,8 @@
       if (url) referenceImage.src = url;
       else referenceImage.removeAttribute("src");
       referenceImage.hidden = !url;
+      if (url) setBackdrop(false);
+      else delete picker.dataset.backdrop;
       document.querySelector("#referenceControls").hidden = !url;
       document.querySelector("#pickHint").hidden = !!url;
       document.querySelector("#trySample").hidden = !!url;
@@ -2605,7 +2737,7 @@
             viewpoint && `Camera: ${viewpoint[1]}.`,
             usage && `Composition: ${usage[1]}.`,
             sns && `Adapt for a ${sns[1]} without any platform logos.`,
-            !usage ? "Keep the original background and lighting." : "",
+            "Remove the original background and preserve the lighting on the character.",
             "One image, no added text."
           ]);
           ko = joinParts([
@@ -2616,7 +2748,7 @@
             viewpoint && viewpoint[3],
             usage && `${usage[3]}으로 그려 주세요.`,
             sns && `${sns[0]} 프로필에 맞춰 로고 없이 정사각형으로 구성하세요.`,
-            !usage ? "배경과 조명은 그대로 유지하세요." : "",
+            "원본 배경은 제거하고 캐릭터에 비치는 빛은 유지하세요.",
             "글자 없이 한 장으로 그려 주세요."
           ]);
         } else {
@@ -2634,12 +2766,11 @@
           const rows = Math.ceil(count / cols);
           const subjectsEn = faces ? "front-facing close-ups with only the expression changed" : "full-body poses with the original facial expression";
           const subjectsKo = faces ? "표정만 바꾼 정면 얼굴 확대 그림" : "원래 표정을 유지한 전신 동작";
-          en = `${identityEn} Create one sheet of exactly ${count} ${subjectsEn} in a grid of ${cols} columns and ${rows} rows. In reading order, one per cell: ${picks.map(item => item[1]).join(", ")}. Leave unused cells blank. Equal scale and spacing, white background, no borders or text.`;
-          ko = `${identityKo} ${subjectsKo} ${count}개를 한 장에 가로 ${cols}칸, 세로 ${rows}칸으로 배치하세요. 왼쪽 위부터 오른쪽으로 한 줄씩 ‘${picks.map(item => item[3]).join(" → ")}’ 순서로 한 칸에 하나씩 그리고 남는 칸은 비우세요. 크기와 간격을 통일하고 흰 배경에 테두리와 글자 없이 그려 주세요.`;
+          en = `${identityEn} Create one sheet of exactly ${count} ${subjectsEn} in a grid of ${cols} columns and ${rows} rows. In reading order, one per cell: ${picks.map(item => item[1]).join(", ")}. Remove the original background. Use equal scale and transparent spacing between figures so each can be cropped separately. Keep unused cells fully transparent. No overlap, grid lines, borders or text.`;
+          ko = `${identityKo} ${subjectsKo} ${count}개를 한 장에 가로 ${cols}칸, 세로 ${rows}칸으로 배치하세요. 왼쪽 위부터 오른쪽으로 한 줄씩 ‘${picks.map(item => item[3]).join(" → ")}’ 순서로 한 칸에 하나씩 그려 주세요. 원본 배경은 제거하세요. 하나씩 잘라 쓰기 쉽도록 크기를 통일하고 각 그림 사이에 같은 폭의 투명 여백을 두세요. 남는 칸은 완전히 투명하게 비우고 구분선, 테두리, 글자는 넣지 마세요.`;
         }
       }
-      mainPrompt.value = en;
-      koreanPrompt.value = ko;
+      setPromptText(en, ko);
       copyButtons.forEach(button => button.disabled = !en);
       jumpResult.hidden = !en;
     }
@@ -2736,7 +2867,7 @@
 
     function selectedImageEntriesForCopy() {
       const entries = selectedEntries();
-      if (hasOutfit()) {
+      if (hasLook()) {
         const look = outfitModel();
         for (const key of ["top", "bottom", "shoes"]) {
           const item = entries.find(entry => entry.category.key === key);
@@ -2747,7 +2878,7 @@
           }
           if (item || color) (item || color).look = look;
         }
-        entries.push({ category: {key:"look",label:"코디"}, option: {ko:styleCaption()}, look });
+        entries.push({ category: {key:"look",label:"전체 모습"}, option: {ko:styleCaption()}, look });
       }
       const people = entries.filter(({ category }) => identityKeys.includes(category.key));
       if (people.length < 2) return entries;
@@ -2924,11 +3055,17 @@
     }
 
     function closeSampleDialog() {
-      sampleModal.classList.remove("open");
+      if (sampleModal.classList.contains("open")) history.back();
     }
 
-    sampleModalCopy.textContent = `영어 예시: ${samplePromptEn}\n\n한글 예시: ${samplePromptKo}`;
-    render();
+    sampleModalCopy.textContent = `영어 예시: ${samplePromptEn}\n${transparentEn}\n\n한글 예시: ${samplePromptKo}\n${transparentKo}`;
+    history.scrollRestoration = "manual";
+    window.addEventListener("popstate", event => restoreView(event.state));
+    if (history.state?.builder === 1) restoreView(history.state);
+    else {
+      render();
+      history.replaceState(currentView(), "");
+    }
   </script>
 </body>
 </html>

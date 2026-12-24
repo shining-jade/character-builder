@@ -14,14 +14,195 @@ const fittingCuts = [
   [[259,332,94,75],[259,317,68,78],[259,314,68,77],[258,317,68,78],[258,317,68,78],[259,313,68,77],[259,313,68,74]]
 ];
 
+// Eye centre and half the pupil distance in 252px-wide source coordinates.
+// Each style/sex row contains the seven ages followed by the nine hairstyles.
+const portraitPoints = [
+  [[[125,95,10],[125,84,11],[125,83,11],[125,83,10],[125,84,10],[125,84,10],[125,84,10]],[[127,104,21],[125,99,21],[126,105,21],[126,94,19],[126,104,21],[124,105,19],[126,101,19],[127,94,20],[125,110,19]]],
+  [[[126,113,11],[125,102,11],[125,102,11],[126,101,11],[125,102,11],[125,102,11],[126,101,12]],[[127,106,21],[126,94,20],[128,100,20],[126,92,20],[127,101,21],[124,111,20],[126,90,20],[126,85,19],[126,117,20]]],
+  [[[125,95,10],[125,84,10],[124,84,10],[125,83,11],[124,83,11],[125,83,10],[124,83,10]],[[126,104,20],[126,103,20],[126,101,20],[129,97,20],[126,103,20],[124,106,19],[128,103,20],[127,90,19],[127,108,19]]],
+  [[[127,110,14],[128,100,15],[126,97,13],[126,97,13],[127,99,14],[127,96,13],[127,92,13]],[[126,107,21],[126,98,19],[128,103,20],[127,92,19],[126,104,20],[122,102,19],[127,94,20],[127,92,19],[125,114,19]]],
+  [[[125,96,11],[125,84,12],[125,83,12],[125,83,11],[125,83,11],[125,84,11],[125,84,11]],[[126,103,22],[126,98,21],[126,103,22],[126,93,21],[126,103,22],[123,102,21],[125,98,22],[126,88,20],[126,110,20]]],
+  [[[125,101,12],[126,91,12],[125,92,13],[126,90,12],[125,89,13],[125,90,13],[125,90,13]],[[125,107,22],[124,101,21],[126,105,22],[128,90,20],[125,104,22],[124,108,21],[128,100,22],[126,91,20],[127,118,21]]],
+  [[[126,131,17],[127,120,18],[126,120,17],[126,119,17],[127,120,17],[126,120,17],[127,120,17]],[[125,120,23],[126,121,22],[126,126,23],[126,113,21],[126,122,22],[125,125,21],[126,116,22],[126,106,21],[126,134,21]]],
+  [[[127,131,19],[127,121,19],[127,121,19],[127,120,19],[127,121,20],[127,121,19],[127,120,19]],[[126,121,23],[125,115,22],[126,120,23],[125,106,22],[126,115,23],[123,122,22],[126,108,23],[126,102,22],[125,130,22]]],
+  [[[126,98,12],[126,87,13],[126,86,12],[125,86,12],[126,87,12],[126,87,12],[126,86,12]],[[127,100,22],[125,101,22],[127,106,22],[126,99,21],[126,101,22],[122,103,20],[127,98,22],[127,87,20],[126,110,20]]],
+  [[[130,105,14],[130,96,14],[130,94,14],[130,94,14],[129,94,14],[129,93,14],[129,93,14]],[[127,101,22],[126,98,20],[129,104,23],[128,91,21],[129,99,22],[124,104,21],[129,93,21],[128,91,21],[126,112,21]]],
+  [[[126,121,15],[126,111,16],[126,110,16],[126,110,16],[126,110,16],[126,111,16],[126,110,16]],[[126,124,23],[125,117,21],[126,118,21],[126,108,21],[126,122,21],[124,125,20],[126,119,21],[125,106,21],[125,127,21]]],
+  [[[125,124,18],[126,113,18],[126,113,18],[126,113,19],[126,113,18],[126,113,19],[126,114,18]],[[125,119,23],[126,116,22],[126,117,22],[126,107,22],[126,120,24],[122,125,21],[126,107,23],[126,100,22],[126,132,21]]]
+];
+
+// The distance between the pupils is independent of bangs, buns and long hair.
+// Use it to fit the face to the shoulders, and limit only unusually tall hair.
+const figureFit = [
+  // half eye distance, crown limit, shoulder width, torso and leg length
+  [14.1, 124, .91, 1, 1.12],
+  [15.1, 129, .92, 1, 1.08],
+  [12.4, 108, .90, 1, 1.28],
+  [18.5, 145, .99, .95, .98],
+  [13.5, 119, .92, 1, 1.17],
+  [17.5, 138, .98, .96, 1.04]
+];
+
+function portraitLayer(model, image, hair, cut) {
+  const { graphic, gender, age, haircolor, face } = model;
+  const [ages, styles] = portraitPoints[graphic * 2 + gender];
+  const [ax, ay, ad] = ages[age];
+  const [x, y, d] = hair ? styles[model.hair] : ages[age];
+  const source = hair || image;
+  const size = source.width / 252;
+  const neck = hair ? y + d * [3.66,3.58,3.38,2.94,3.46,2.76][graphic] : cut[1]/size;
+  const crown = hair ? 5 : cut[2]/size;
+  const width = hair ? d * (gender ? 1.98 : 2.18) : cut[3]/size;
+  const stretch = [1,1.07,1.12,.94][face] ?? 1;
+  const [eyeSize, maxHeight] = figureFit[graphic];
+  const ratio = Math.min(eyeSize * (age===0 ? 1.06 : 1) / d, maxHeight / (neck-crown));
+  const layer = document.createElement("canvas");
+  layer.width = source.width;
+  layer.height = Math.ceil((hair ? 252 : neck)*size);
+  const c = layer.getContext("2d",{willReadFrequently:true});
+  c.drawImage(source,0,0);
+  // Retain the selected age's eyes, nose and smile inside the new hairline.
+  if (hair) {
+    const features = document.createElement("canvas");
+    features.width = layer.width;
+    features.height = layer.height;
+    const f = features.getContext("2d");
+    f.translate(x*size, y*size);
+    f.scale(d*size,d*size);
+    f.drawImage(image,-ax/ad,-ay/ad,252/ad,252*image.height/image.width/ad);
+    f.globalCompositeOperation = "destination-in";
+    f.translate(0,.54);
+    f.scale(2.22,2.08);
+    const mask = f.createRadialGradient(0,0,.66,0,0,1);
+    mask.addColorStop(0,"white");
+    mask.addColorStop(1,"transparent");
+    f.fillStyle = mask;
+    f.fillRect(-10,-10,20,20);
+    c.drawImage(features,0,0);
+  }
+
+  // Keep facial features and garment whites out of the hair tint.
+  const palette = [[32,29,36],[232,189,106],[121,72,48],[69,43,38],
+    [176,117,76],[199,124,54],[122,108,105],[204,191,161]];
+  const tint = palette[haircolor] || (hair && age >= 4 ? [[123,116,115],[175,172,169],[218,214,207]][age-4] : null);
+  const long = hair && ([3,5,6,7].includes(model.hair) || (gender && [1,2].includes(model.hair)));
+  if (hair || tint) {
+    const pixels = c.getImageData(0,0,layer.width,layer.height);
+    const buf = pixels.data;
+    // Thin outlines of the original white shirt aren't strands of hair.
+    const original = long ? buf.slice() : null;
+    const stride = 4*layer.width;
+    const hasVolume = j => {
+      let dark = 0;
+      for (let dy=-15;dy<=15;dy+=3) for (let dx=-15;dx<=15;dx+=3) {
+        if (original[j+dy*stride+dx*4+1]<128 && ++dark>=52) return true;
+      }
+      return false;
+    };
+    const clamp = n => Math.max(0,Math.min(1,n));
+    for (let row=0;row<layer.height;row++) {
+      const v = (row/size-y)/d;
+      for (let col=0;col<layer.width;col++) {
+        const u = Math.abs(col/size-x)/d;
+        const j = (row*layer.width+col)*4;
+        const l = .26*buf[j]+.61*buf[j+1]+.13*buf[j+2];
+        const below = row >= neck*size;
+        if (below) {
+          // Only the hanging locks should overlap the garment.
+          const minX = model.hair === 7 ? .8 : 1 + .42*clamp((row/size-neck)/20);
+          const edge = (layer.height-row)/size;
+          const end = edge<20 ? clamp((edge - 6 - 4*Math.sin(col/18) - 2*Math.sin(col/5))/5) : 1;
+          buf[j+3] = long && u>minX && l<192 && hasVolume(j) ? 255*clamp((192-l)/83)*end : 0;
+          if (!buf[j+3]) continue;
+        }
+        if (!tint || (v > -1.32 && v<2.72 && u < (v>1.6 ? 1.75 : 1.96) && (v>-.45 || u>.33))) continue;
+        const skin = buf[j]-buf[j+2]>34 && buf[j]>160;
+        if (skin) continue;
+        let mix = clamp((196-l)/64) * clamp((l-8)/28);
+        if (graphic===3 || graphic===5) mix=clamp((160-l)/48)*clamp((l-14)/27);
+        const light = (l-[47,44,54,62,82,61][graphic]) / 105;
+        for (let channel=0;channel<3;channel++) {
+          const base = tint[channel];
+          const value = base + light*(light<0 ? base : 255-base);
+          buf[j+channel] += (value-buf[j+channel])*mix;
+        }
+      }
+    }
+    c.putImageData(pixels,0,0);
+  }
+  // Measure both sides at the cut, before fitting the collar. A bun, bob or
+  // ponytail can leave the neck a few pixels off the portrait centre.
+  const middle = hair ? x*size : cut[0];
+  const neckRow = c.getImageData(0,Math.floor(neck*size)-2,layer.width,1).data;
+  const centre = Math.round(middle);
+  const tone = Array.from(neckRow.slice(centre*4,centre*4+3));
+  const edge = side => {
+    const limit = Math.ceil(d*size*1.65);
+    for (let i=1; i<limit; i++) {
+      const col = centre + i*side;
+      const offset = col*4;
+      const red = neckRow[offset];
+      const blue = neckRow[offset+2];
+      if (red<tone[0]*.70 || red-blue<8 && red>236) {
+        if (i<d*size*.46) break;
+        return (col-middle)*stretch*ratio/size;
+      }
+    }
+    return side*width*ratio*stretch/2;
+  };
+  return {layer, crown:152-(neck-crown)*ratio, neck:neck*size, tone, neckLeft:edge(-1), neckRight:edge(1),
+    eyeX:150+(hair ? 0 : x-cut[0]/size)*ratio*stretch, eyeY:152+(y-neck)*ratio,
+    eyeGap:d*ratio*stretch, left:150-(hair?x:cut[0]/size)*ratio*stretch,
+    top:152-neck*ratio, sx:ratio*stretch/size, sy:ratio/size};
+}
+
+function paintFrames(ctx, head, model) {
+  const kind = model.glasses;
+  if (!kind) return;
+  ctx.save();
+  ctx.translate(head.eyeX,head.eyeY);
+  ctx.scale(head.eyeGap,head.eyeGap);
+  const ink = ["#3c2924","#392827","#332537","#171213","#583f33","#231828"][model.graphic];
+  const weight = [.115,.13,.115,.17,.11,.21][model.graphic];
+  const metal = kind===4 ? "#6f797f" : ink;
+  ctx.lineWidth = kind===4 ? .055 : weight;
+  ctx.strokeStyle = metal;
+  ctx.beginPath();
+  ctx.moveTo(-.21,-.04);ctx.quadraticCurveTo(0,-.2,.21,-.04);
+  ctx.stroke();
+  for(const side of [-1,1]){
+    ctx.save();
+    ctx.scale(side,1);
+    ctx.beginPath();ctx.moveTo(1.8,-.17);ctx.lineTo(2.28,-.31);ctx.stroke();
+    ctx.beginPath();
+    if(kind===1) ctx.arc(1,0,.81,0,2*Math.PI);
+    else if(kind===5) {
+      ctx.moveTo(.17,-.49);ctx.quadraticCurveTo(.86,-.7,1.98,-.5);
+      ctx.lineTo(1.74,.33);ctx.quadraticCurveTo(.32,.95,.17,-.49);
+    } else ctx.roundRect(.18,-.62,1.64,1.25,.3);
+    ctx.fillStyle = kind===5 ? "#184d777d" : "#e5f4ff13";
+    ctx.fill();
+    ctx.lineWidth = kind===3||kind===4 ? .042 : weight;
+    ctx.stroke();
+    if(kind===3){
+      ctx.beginPath();ctx.moveTo(.18,-.12);ctx.quadraticCurveTo(.08,-.77,1,-.68);
+      ctx.quadraticCurveTo(1.95,-.77,1.82,-.12);ctx.lineWidth=weight;ctx.stroke();
+    }
+    ctx.beginPath();ctx.moveTo(1.24,-.38);ctx.lineTo(1.46,-.17);
+    ctx.strokeStyle="#ffffffa6";ctx.lineWidth=.085;ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 // The fitting room uses a single set of coordinates for the garment layers.
 // The same renderer supplies the detail tiles, full look, and the clipboard.
-function drawLook(canvas, model, focus, person) {
+function drawLook(canvas, model, focus, head) {
   const { graphic, gender, body, top, bottom, shoes, topColor, bottomColor, shoesColor } = model;
   const pixel = graphic === 5, flat = graphic === 3;
   const ctx = canvas.getContext("2d");
   const areas = {
-    top: top === 4 ? [36, 140, 230, 253] : [35, 138, 230, 168],
+    top: top === 4 ? [36, 140, 230, 253] : [35, 138, 230, 175],
     bottom: bottom === 6 ? [54, 155, 192, 216] : [57, 252, 186, 184],
     shoes: [58, 375, 184, 101]
   };
@@ -35,7 +216,7 @@ function drawLook(canvas, model, focus, person) {
   ctx.fillRect(x, y, w, h);
   ctx.lineJoin = ctx.lineCap = "round";
   const ink = ["#634435", "#663f32", "#3b2731", "#130e0d", "#664b44", "#241a35"][graphic];
-  const outline = [0.6, .7, 1.55, 3.4, 1.25, 3.6][graphic];
+  const outline = [.35, .48, 1.23, 3.5, 1.1, 4.2][graphic];
   const skin = ["#ffca9b","#ffcdab","#ffe1ce","#ffe2ca","#ffdfbd","#ffcfab"][graphic];
   const shade = (color, n) => {
     const num = parseInt(color.slice(1), 16);
@@ -46,10 +227,14 @@ function drawLook(canvas, model, focus, person) {
     return "rgb(" + [channel(16),channel(8),channel(0)].join(",") + ")";
   };
   function fabric(color, a, b) {
-    if (flat || pixel || graphic === 2) return color;
+    if (flat) return color;
     const paint = ctx.createLinearGradient(a,0,b,0);
-    const amount = graphic === 4 ? .46 : 1;
-    for (const [at,d] of [[0,-.28],[.14,-.08],[.38,.13],[.68,.04],[.9,-.1],[1,-.26]]) {
+    const amount = graphic === 4 ? .55 : 1;
+    const stops = pixel
+      ? [[0,-.12],[.12,-.12],[.12,0],[.83,0],[.83,-.16],[1,-.16]]
+      : graphic===2 ? [[0,-.22],[.11,-.08],[.16,-.08],[.16,.04],[.4,.13],[.8,.02],[.83,-.13],[1,-.24]]
+      : [[0,-.36],[.08,-.13],[.29,.19],[.55,.06],[.81,-.06],[.96,-.23],[1,-.31]];
+    for (const [at,d] of stops) {
       paint.addColorStop(at,shade(color, d*amount));
     }
     return paint;
@@ -74,12 +259,63 @@ function drawLook(canvas, model, focus, person) {
   };
   // Visible skin and footwear. Mirror matching pieces around the centre line.
   const leg = () => {
-    shape("M99 280 L148 284 L143 356 Q144 375 137 418 L106 418 Q102 390 101 361Z",fabric(skin,99,146));
+    shape("M99 280 L148 284 Q147 329 141 357 Q146 377 135 418 L109 418 Q100 386 103 361Z",fabric(skin,99,146));
     tint("M101 319H146L145 330L101 325Z");
   };
+  function trainers() {
+    const c = shoesColor;
+    const rubber = "#faf8f4";
+    const line = shade(c,-.45);
+    shape("M102 416Q107 409 116 410L135 413Q141 415 141 425L144 444Q142 453 121 454L97 451Q83 448 88 439Q90 434 96 430Z",fabric(c,86,144));
+    tint("M138 417Q132 439 119 448L143 445Z","#1d1b4045");
+    shape("M87 441C93 447 128 450 143 442L143 452C137 461 90 459 85 451Q83 447 87 441Z", rubber,ink,outline);
+    tint("M86 448Q111 455 142 449L142 452Q122 461 86 452Z","#9aa3bc55");
+    detail("M87 447Q112 454 141 448","#69637b85",.85);
+    shape("M98 431Q104 420 109 416L129 416L116 435Z",shade(c,-.14),line,.9);
+    shape("M87 441Q90 433 99 432Q115 430 122 446Q99 447 87 441Z",shoes===2?rubber:shade(c,.19),line,.9);
+    detail("M91 439Q101 432 113 440","#ffffff8f",1.35);
+    for (let i=0;i<3;i++){
+      const x=104-i*2.8,y=422+i*4.6;
+      detail("M"+x+" "+y+"q7 -1 17 1",line,3.5);
+      detail("M"+x+" "+y+"q7 -1 17 1",rubber,2.25);
+    }
+    if (shoes===9) {
+      shape("M136 423L132 435L125 433L119 438L129 425L131 431Z",rubber,line,.65);
+    } else {
+      detail("M136 424L124 439M139 429L130 440",rubber,2.2);
+    }
+  }
+  function trousers() {
+    const c=bottomColor, denim=bottom===0;
+    const edge=shade(c,-.35);
+    const stitch=denim?"#ffe6c1b3":edge;
+    // One continuous waist, with a soft break above each shoe.
+    both(()=>{
+      shape("M150 265H104C97 277 96 295 97 309L102 351Q99 354 102 362Q99 376 104 400L101 410Q101 416 105 419Q125 424 141 418L142 410L140 402Q144 379 142 359L144 352L143 349L150 306Z",fabric(c,98,150));
+      if (!flat) {
+        tint("M99 288L106 283L107 302L118 306L106 306Q103 318 106 338L102 346L97 307Z","#1715321c");
+        tint("M150 300Q134 311 130 323L141 315Q137 340 138 346L122 354L139 352L132 361L141 359L144 352L143 349L150 306Z","#1e183532");
+        tint("M143 358Q133 375 136 393L122 401L140 399L140 364Z","#19103126");
+        tint("M103 361L111 364L109 384L105 396Z","#f4f0ff57");
+        tint("M104 402L120 410L139 403L142 411L135 416L105 414L101 410Z","#1817352b");
+        detail("M102 351Q112 355 121 353 M102 358L113 361 M137 400L122 405 M104 406L113 411",edge,.85);
+      }
+      detail("M99 304Q114 301 119 284 M103 305L107 349L105 362L108 401",edge,1);
+      if(denim) {
+        shape("M101 409Q122 414 142 409L142 419Q123 424 102 419Z",shade(c,.22),edge,1.1);
+        detail("M103 417Q122 422 140 417 M105 306L109 348",stitch,.95);
+        stud(104,299,1.55,"#e5b994");
+      } else if (bottom===4) detail("M122 298L121 348M122 365L122 398",edge,.95);
+    });
+    shape("M104 265H196L201 280Q150 285 99 280Z",fabric(c,100,200),edge,1);
+    tint("M99 279Q150 284 201 279L202 292L160 288L150 294L98 289Z","#25183e24");
+    detail("M143 280V296Q143 303 150 303 M150 280V306",edge,1);
+    stud(150,276,2.7,"#d8c9a7");
+  }
   function shoe() {
+    if (shoes===2 || shoes===9) return trainers();
     const c = shoesColor, paint = fabric(c,80,145);
-    const sole = [2,9].includes(shoes) ? "#f7f6f4" : shade(c,-.44);
+    const sole = shade(c,-.44);
     if (shoes===4) {
       shape("M99 386 Q120 391 143 386L145 443H96Z",paint);
       detail("M99 394Q120 399 143 394 M100 403L141 413 M141 403L100 413",shade(c,-.4),2.6);
@@ -105,14 +341,13 @@ function drawLook(canvas, model, focus, person) {
       detail("M89 439Q101 421 125 430L134 441 M94 432L129 434",shade(c,-.45),3);
       detail("M106 431L118 432","#e3bd74",3);
     } else {
-      const lace = [2,9,4].includes(shoes) ? "#fffdf5" : shade(c,-.6);
+      const lace = shoes===4 ? "#fffdf5" : shade(c,-.6);
       detail("M99 425L119 427 M104 420L124 422 M94 430L114 432",lace,2.5);
-      if(shoes===2)shape("M79 445Q91 429 113 443L116 449Q90 453 79 445Z","#faf9f8","#29355055");
-      if(shoes===9)detail("M133 423L126 437L118 434L114 440",shade(c,-.45),4);
       if(shoes===3)tint("M83 443Q94 434 106 438L93 440Z","#ffffff88");
     }
   }
   function lower() {
+    if ([0,2,4].includes(bottom)) return trousers();
     const c=bottomColor;
     if (bottom===1||bottom===8) {
       shape("M100 264H200L"+(bottom===1?"220 349Q150 361 80 349Z":"207 381L92 350Z"),fabric(c,80,220));
@@ -128,15 +363,15 @@ function drawLook(canvas, model, focus, person) {
       }
       return;
     }
-    const short=bottom===3||bottom===6, wide=bottom===7, slim=bottom===5;
+    const short=bottom===3||bottom===6, wide=bottom===7;
     both(()=>{
-      const silhouette=short?"L149 332Q118 337 92 332L98 265":wide?"L145 385Q110 390 81 384L98 265":slim?"Q148 343 138 419L105 419Q103 390 101 360L97 265":"L146 421Q122 427 95 421L97 355L97 265";
+      const silhouette=short?"L149 332Q118 337 92 332L98 265":wide?"L145 385Q110 390 81 384L98 265":"Q148 343 138 419L105 419Q103 390 101 360L97 265";
       shape("M97 265H151V303"+silhouette+"Z",fabric(c,94,150));
-      if(!slim) {
+      if(short||wide) {
         detail("M99 303Q112 301 122 283",shade(c,-.38),1.5);
-        if(bottom===4||wide)detail(wide?"M122 300L111 379":"M122 298L119 415",shade(c,-.24));
-        if(bottom===0||short){
-          const b=short?323:409;
+        if(wide)detail("M122 300L111 379",shade(c,-.24));
+        if(short){
+          const b=323;
           shape("M94 "+b+"q24 4 53 0v10q-23 4-53 0Z",shade(c,.22),shade(c,-.36),1.2);
           detail("M101 306L98 "+b,"#ffedbd99",1.2);
           stud(105,292,1.7,"#e9c282");
@@ -147,6 +382,64 @@ function drawLook(canvas, model, focus, person) {
     shape("M100 265H200V288Q150 293 100 288Z",fabric(c,100,200),shade(c,-.33),1);
     stud(150,283,2.8);
   }
+  function arm(bare) {
+    const shoulder=bare?"M130 162Q87 164 82 188":"M93 178";
+    const warm="#ad55534f";
+    shape(shoulder+"C80 194 84 216 78 236C72 255 77 269 75 293L71 305Q70 311 74 319L80 326Q84 329 85 326Q89 328 90 324Q93 324 93 320L90 313L90 307Q94 315 97 312Q98 309 94 299L89 292C89 274 98 256 96 237L109 202L128 194Z",fabric(skin,73,99));
+    if(!flat) {
+      tint("M80 217L98 221L95 234Q97 252 89 273L87 291L94 303L84 297L84 282L91 239L79 228Z",warm);
+      tint("M72 306L79 319L88 324Q84 329 80 324L74 318Z",warm);
+      detail("M85 326L80 318L79 312 M90 324L85 316L84 310 M90 307L88 304", "#8d47488f",1.1);
+      detail("M76 297Q82 295 88 297", "#ae655740",.9);
+    }
+  }
+
+  function sleeve(c, casual) {
+    const edge=shade(c,-.42);
+    shape("M112 166Q89 166 82 179C73 195 77 211 70 228Q66 236 70 241Q64 249 67 264L65 284L69 291Q85 297 98 290Q104 280 100 270L106 244L106 217L118 184Z",fabric(c,65,108));
+    if (!flat) {
+      tint("M81 182Q73 207 73 222L84 205L89 180Z","#ffffff37");
+      tint("M100 186Q96 207 93 221L77 232L91 228L77 240L86 237Q80 248 87 257L96 271L83 265L93 279L71 283L74 289L97 288L100 277L99 266L106 242L105 213Z","#17194742");
+      tint("M71 245L69 265L75 275L73 253L79 244Z","#ffffff31");
+      detail("M71 232Q78 227 88 226 M69 241Q78 237 82 241 M98 271L86 259 M67 280L82 285",edge,1);
+    }
+    shape("M68 288Q83 292 97 289L95 300Q84 303 69 299Z",shade(c,-.09),ink);
+    if(casual) for(let i=72;i<=93;i+=3)detail("M"+i+" 292v7",edge,.68);
+    else stud(90,296,1.7);
+  }
+
+  function hoodie(c) {
+    const edge=shade(c,-.4);
+    // A dropped shoulder, gathered waist and ribbed hem.
+    shape("M97 171Q113 165 123 159Q150 183 177 159L203 171C208 183 201 197 203 205Q199 226 205 249Q213 270 201 278Q175 285 150 283Q110 284 99 278Q88 267 94 254C101 231 94 214 97 205Q91 181 97 171Z",fabric(c,94,206));
+    if(!flat){
+      tint("M97 180L110 171L127 181L107 207L104 220L100 203Z","#ffffff24");
+      tint("M97 199Q98 221 118 242L101 230L104 248L95 260L100 267L116 276L132 271L105 282L93 271L93 257L98 233Z","#20174030");
+      tint("M201 195Q197 205 181 211L194 208L184 227L199 220L195 242L178 257L201 253L194 269L173 279L199 278L207 266L205 249L201 229Z","#19134537");
+      tint("M139 191Q156 195 179 185L165 200L140 202L122 196Z","#16123226");
+      tint("M112 226L139 233L171 226L157 235L138 239Z","#ffffff1f");
+      detail("M95 259Q100 255 107 253 M100 274Q108 275 115 273 M190 236L201 228 M204 259L191 266",edge,.95);
+    }
+    shape("M99 277Q150 284 201 277L199 289Q150 295 101 289Z",shade(c,-.1),ink);
+    for(let i=103;i<199;i+=3.4) {
+      const y=283-Math.pow((i-150)/24,2);
+      detail("M"+i+" "+y+"v8",edge,.62);
+    }
+    shape("M123 231Q150 234 177 231Q179 246 191 254L191 270Q150 274 109 270L109 254Q121 246 123 231Z",fabric(c,107,194),edge,1.25);
+    detail("M126 234Q124 247 112 256 M174 234Q176 247 188 256 M111 268Q150 272 189 268","#ffffff65",1.25);
+    tint("M124 233L128 234L115 257L112 269L109 270L109 254Z","#23193422");
+    // Let the hood frame the base of the neck and overlap the shoulder seams.
+    shape("M103 155C112 164 135 160 157 180L145 191Q121 184 103 174Q93 165 103 155Z",fabric(c,98,156));
+    shape("M196 155Q190 163 164 169Q144 175 134 190Q170 185 196 173Q205 163 196 155Z",fabric(c,134,201));
+    tint("M103 156Q110 170 139 180Q116 176 105 170Z","#f0f4ff40");
+    tint("M137 188L176 171L197 157L185 170L166 182Z","#0d164436");
+    both(()=>{
+      stud(133,183,3,"#34324d");
+      detail("M133 184C133 199 129 204 132 220","#29233f77",4.3);
+      detail("M133 184C133 199 129 204 132 220","#fff9ed",2.55);
+      detail("M132 217L132 222","#c7c4bb",2.7);
+    });
+  }
   function upper() {
     const c=topColor, paint=fabric(c,92,208);
     const edge=shade(c,-.36),light=shade(c,.34);
@@ -156,45 +449,50 @@ function drawLook(canvas, model, focus, person) {
     const bottomY=top===11?256:coat?301:top===4?357:284;
     const jacket=top===3||top===9;
     const inner=top===8?"#fafbff":c;
-    if(coat||top===0)shape("M87 186Q80 132 150 166Q220 132 213 186Z",shade(c,-.24));
+    if(coat)shape("M87 186Q80 132 150 166Q220 132 213 186Z",shade(c,-.24));
+    ctx.save();
+    const reach = focus ? 1 : 1 + Math.max(0,legLength-1)*.27;
+    ctx.translate(0,172*(1-reach));
+    ctx.scale(1,reach);
     both(()=>{
-      // Relaxed arms and hands are behind the sleeves.
-      if (!focus) {
-        const shoulder = bare ? "M131 161Q85 163 79 188" : "M89 184";
-        shape(shoulder+"Q75 192 73 222L67 278Q61 309 74 316Q81 320 85 308Q90 313 91 299L88 282L105 204L129 205Z",fabric(skin,66,94));
-        detail("M85 308L84 297","#65332573",1.6);
-      }
+      if (!focus) arm(bare);
       if (bare) return;
-      const sleeve=long?"Q74 196 71 219L61 277Q70 285 92 283L111 203":"Q80 183 71 210L99 221L115 197";
-      shape("M114 165Q96 168 89 176"+sleeve+"Z",fabric(inner,66,110));
-      if(long) {
-        shape("M61 274Q77 280 93 277L91 288Q79 291 60 285Z",shade(c,-.07));
-        tint("M74 229L94 234L91 238Z");
-        if(!knit)stud(84,283,1.8);
-      }else detail("M74 205L99 215",shade(inner,-.22));
+      if (long) return sleeve(inner,knit||top===0);
+      shape("M114 165Q90 167 85 180L73 210Q81 215 102 218L115 197Z",fabric(inner,73,110));
+      tint("M100 185L87 210L100 216L110 198Z");
+      detail("M76 205Q89 212 100 212",shade(inner,-.32));
     });
+    ctx.restore();
+    // Draw the rear rim behind the skin and below the portrait cut.
+    if(top===0) shape("M102 172Q93 161 104 154Q115 153 150 154Q185 153 196 154Q207 161 198 172L151 187Z",shade(c,-.35));
     if (!focus) {
-      const [ , at, crown, width ] = person.cut;
-      const rx = width * 70 / ((at-crown)*scale);
-      const collar = "M"+(150-rx)+" 151 L"+(150+rx)+" 151 L170 162L187 166L150 209L113 166L130 161Z";
-      shape(collar, fabric(skin,130,170), null);
-      tint("M"+(150-rx)+" 151 H"+(150+rx)+" L169 160 L135 166Z");
-      if (flat || pixel) detail("M"+(150-rx)+" 151L130 161 M"+(150+rx)+" 151L170 161", ink, outline);
+      const l = 150+head.neckLeft/scale, r = 150+head.neckRight/scale;
+      const neckline = "M"+l+" 150.9 Q"+l+" 159 119 163 L150 198 L181 163 Q"+r+" 159 "+r+" 150.9";
+      const gradient = ctx.createLinearGradient(0,151,0,171);
+      gradient.addColorStop(0,"rgb("+head.tone.join(",")+")");
+      gradient.addColorStop(1,skin);
+      shape(neckline+"Z",gradient,null);
+      detail("M"+l+" 151Q"+l+" 159 119 163 M"+r+" 151Q"+r+" 159 181 163",ink,outline);
+      if(!flat && !pixel) {
+        tint("M126 162Q138 164 144 169L130 166Z M174 162Q162 164 156 169L170 166Z","#ac4d4e27");
+      }
     }
+    if (top===0) return hoodie(c);
+    if (!focus && top===11) shape("M105 249H195V268H105Z",fabric(skin,105,195));
     const neck=bare?"M108 166L129 160Q150 221 171 160L192 166":"M95 173L126 159Q150 192 174 159L205 173";
     const sides=top===4?"Q198 215 193 243L230 353Q150 372 70 353L107 243Q102 215 95 173":bare?"Q185 192 201 202L201 "+bottomY+"Q150 "+(bottomY+7)+" 99 "+bottomY+"L99 202Q115 192 108 166":"Q197 215 206 "+bottomY+"Q150 "+(bottomY+8)+" 94 "+bottomY+"Q103 213 95 173";
     shape(neck+sides+"Z",jacket?"#f7f8fa":paint);
+    if (!flat && !bare && !jacket) {
+      tint("M98 177L104 207Q117 181 132 176L119 196L108 232L101 249Z","#fff3e215");
+      tint("M201 188L193 231L177 252L196 241L185 260L201 255Z","#18163717");
+      tint("M99 268L141 281L112 268L128 270L104 259Z","#10153514");
+    }
     if(!jacket){
       both(()=>{
         tint("M98 211L105 249L97 253Z");
         tint("M98 239L119 250L104 248Z");
       });
       detail("M124 161Q150 199 176 161",edge,knit?4:1.3);
-    }
-    if(top===0) {
-      shape("M92 158Q111 142 150 177Q189 142 208 158L186 182L150 192L114 182Z",paint,edge,2);
-      shape("M121 230H179Q180 247 193 256V271H107V256Q120 248 121 230Z",shade(c,-.05),edge,1.4);
-      both(()=>{stud(136,183,3);detail("M136 184L133 215","#fffaf0",2.4);});
     }
     if(top===2||blouse||coat||top===8){
       if(top!==8)detail("M150 181V"+bottomY,edge);
@@ -221,35 +519,64 @@ function drawLook(canvas, model, focus, person) {
       });
       for(let y=228;y<=269;y+=20)stud(151,y,3,top===3?"#c1a575":light);
     }
-    if(knit||top===0) {
+    if(knit) {
       shape("M94 274Q150 280 206 274V286Q150 292 94 286Z",shade(c,-.06),edge,1);
       for(let i=99;i<205;i+=4)detail("M"+i+" 278v7",edge,.8);
       if(top===7)for(let i=112;i<198;i+=12)detail("M"+i+" 195q-5 4 0 8t0 8t0 8t0 8t0 8t0 8t0 8t0 8t0 8",shade(c,-.15),2);
     }
   }
+  // The neck, waist, ankles and soles are anchors. Scaling a whole figure
+  // around the neck also stretches the shoes, so keep footwear independent.
+  const [, , broad, torso, legs] = figureFit[graphic];
+  const build = [1,.85,1.22,.92,1.16,1.12,1.05,.99][body] ?? 1;
+  const youth = model.age === 0;
+  const scale = focus ? 1 : broad * (gender === 0 ? 1.06 : .96) * build * (youth ? .95 : 1);
+  const torsoLength = focus ? 1 : torso * (body===7 ? 1.035 : 1);
+  const legLength = focus ? 1 : legs * (body===7 ? 1.065 : 1) * (youth ? .965 : 1);
+  const waistY = 152 + (265-152)*torsoLength;
+  const ankleY = waistY + (418-265)*legLength;
+  const soleY = ankleY + 42;
   if(!focus) {
-    // Keep the feet on the same baseline. Adjust the whole figure for height.
-    const heightScale = (body === 7 ? 1 : .95) * (model.age === 0 ? .965 : 1);
-    ctx.translate(150 * (1-heightScale), 460 * (1-heightScale));
-    ctx.scale(heightScale, heightScale);
-    ctx.fillStyle="#21395210";
-    ctx.beginPath();ctx.ellipse(150,457,91,9,0,0,Math.PI*2);ctx.fill();
-    if(person){
-      const { image, cut } = person;
-      const [cx,neck,topY] = cut;
-      const ratio = 140/(neck-topY);
-      ctx.drawImage(image,0,0,image.width,neck,150-cx*ratio,152-neck*ratio,image.width*ratio,neck*ratio);
-    }
+    const height = (body===7 ? 452 : 434) * (youth ? .965 : 1);
+    const zoom = height / (soleY-head.crown);
+    ctx.translate(150*(1-zoom),460-soleY*zoom);
+    ctx.scale(zoom,zoom);
+    ctx.fillStyle="#21395212";
+    ctx.beginPath();ctx.ellipse(150,soleY-3,74*scale,6,0,0,Math.PI*2);ctx.fill();
+    ctx.imageSmoothingEnabled = !pixel;
+    ctx.drawImage(head.layer,head.left,head.top,head.layer.width*head.sx,head.layer.height*head.sy);
+    paintFrames(ctx, head, model);
   }
   ctx.save();
-  const factor=([1,.86,1.23,.93,1.18,1.13,1.04,.99][body]||1)*(gender===0?1.04:.98);
-  const scale=focus ? 1 : factor;
   ctx.translate(150*(1-scale),0);ctx.scale(scale,1);
   if(focus!=="top") {
+    ctx.save();
+    ctx.translate(0,waistY-265*legLength);
+    ctx.scale(1,legLength);
     if(!focus)both(leg);
-    if(focus!=="bottom")both(shoe);
-    if(focus!=="shoes" && (top!==4 || model.hasBottom || focus))lower();
+    ctx.restore();
+    if(focus!=="bottom") {
+      ctx.save();
+      ctx.translate(0,ankleY-418);
+      both(()=>{
+        ctx.save();
+        const width = [2,9].includes(shoes) || focus ? 1 : .85;
+        ctx.translate(121*(1-width),0);
+        ctx.scale(width,1);
+        shoe();
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+    if(focus!=="shoes" && (top!==4 || model.hasBottom || focus)) {
+      ctx.save();
+      ctx.translate(0,waistY-265*legLength);
+      ctx.scale(1,legLength);
+      lower();
+      ctx.restore();
+    }
   }
+  ctx.translate(0,152*(1-torsoLength));ctx.scale(1,torsoLength);
   if(!focus || focus==="top")upper();
   if (bottom === 6 && (focus === "bottom" || (!focus && top !== 4))) {
     both(()=>shape("M110 168L122 164L132 218L119 220Z",bottomColor));
@@ -258,4 +585,25 @@ function drawLook(canvas, model, focus, person) {
     stud(124,212,4,"#ffdb8c");stud(176,212,4,"#ffdb8c");
   }
   ctx.restore();
+  if (!focus && head.layer.height > head.neck+1) {
+    // Use the exact same transform for the hanging locks and the crown.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0,152,300,300);
+    ctx.clip();
+    ctx.drawImage(head.layer,head.left,head.top,head.layer.width*head.sx,head.layer.height*head.sy);
+    ctx.restore();
+  }
+  if (graphic===4) {
+    // A fine, deterministic paper grain keeps the clothing close to the painted face.
+    const sheet = ctx.getImageData(0,0,canvas.width,canvas.height);
+    const data = sheet.data;
+    for (let i=0;i<data.length;i+=4) {
+      if (data[i]+data[i+1]+data[i+2]>750) continue;
+      const seed = Math.imul(i>>>2, 0x45d9f3b);
+      const noise = (Math.imul(seed ^ seed>>>16, 0x45d9f3b) >>> 24) / 14 - 9;
+      for (let k=0;k<3;k++) data[i+k]+=noise+(255-data[i+k])*.085;
+    }
+    ctx.putImageData(sheet,0,0);
+  }
 }
