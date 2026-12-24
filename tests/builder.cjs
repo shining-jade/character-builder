@@ -31,6 +31,64 @@ async function checkPortraits(page) {
   assert.deepEqual(failures, []);
 }
 
+async function checkOriginalArtwork(page) {
+  const failures = await page.evaluate(async () => {
+    const failures = [];
+    const pixels = (canvas, start, end) => {
+      const data = canvas.getContext("2d").getImageData(0,start,canvas.width,end-start);
+      return new Uint32Array(data.data.buffer);
+    };
+    for (const [row, cuts] of fittingCuts.entries()) {
+      const graphic = Math.floor(row/2), gender = row%2;
+      for (const [age, [,neck]] of cuts.entries()) {
+        const identity = { graphic, gender, age };
+        const source = await loadImage(personPath(identity));
+        const original = await optionImage(personPath(identity)).ready;
+        const raw = document.createElement("canvas");
+        raw.width = source.width;
+        raw.height = source.height;
+        raw.getContext("2d", {willReadFrequently:true}).drawImage(source,0,0);
+        const {waist, ankle, legTrim, armTrim} = figureLandmarks(identity);
+        // The head and torso must not be resized. Shoes move up as a unit.
+        const upper = pixels(original,0,waist);
+        const shoes = pixels(original,ankle-legTrim,source.height-legTrim);
+        if (pixels(raw,0,waist).some((v,i) => v !== upper[i]) ||
+            pixels(raw,ankle,source.height).some((v,i) => v !== shoes[i])) {
+          failures.push({ ...identity, error:"Head, torso or footwear changed" });
+        }
+        if (age === 1 && gender === 1 && (graphic === 1 || graphic === 4)) {
+          const fraction = graphic === 1 ? .15 : .20;
+          if (Math.abs(legTrim/(ankle-waist)-fraction) > .002 ||
+              Math.abs(armTrim/(waist+96-neck)-.05) > .002) {
+            failures.push({ ...identity, error:"Unexpected limb length" });
+          }
+        }
+        const check = async (options, start, end = source.height) => {
+          const model = outfitModel({ ...identity, ...options });
+          const preview = await outfitPreview(model).ready;
+          const expected = pixels(original,start,end);
+          const actual = pixels(preview,start,end);
+          if (preview.width !== source.width || preview.height !== source.height ||
+              expected.some((value,i) => value !== actual[i])) {
+            failures.push({ ...identity, options, start, end });
+          }
+        };
+        await check({haircolor:1}, neck);
+        if (age === 1) {
+          await check({glasses:0}, 0);
+          await check({glasses:1}, neck);
+          await check({hair:3, haircolor:1}, 600);
+          await check({top:0, topColor:6}, 700-legTrim);
+          await check({bottom:1}, 0, neck + 80);
+          await check({shoes:2}, 0, 750-legTrim);
+        }
+      }
+    }
+    return failures;
+  });
+  assert.deepEqual(failures, []);
+}
+
 async function checkBuilder(page) {
   const choose = async (key, index) => {
     await page.click('[data-category-key="' + key + '"]');
@@ -101,6 +159,7 @@ async function main() {
     });
     await page.goto("http://localhost/");
     await checkPortraits(page);
+    await checkOriginalArtwork(page);
     await checkBuilder(page);
     await page.addInitScript(() => {
       Object.defineProperty(window, "localStorage", {
@@ -115,7 +174,7 @@ async function main() {
     await page.waitForSelector("#categoryList");
     assert.equal(await page.evaluate(() => state.selections.haircolor), 1);
     assert.deepEqual(errors, []);
-    console.log("Portrait, preview, upload, reset, storage and history checks passed.");
+    console.log("Portrait, original artwork, preview, upload, reset, storage and history checks passed.");
   } finally {
     await browser.close();
   }
