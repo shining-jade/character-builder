@@ -443,111 +443,73 @@
       .context-options .variation-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
     }
 
-    .placeholder-preview {
-      width: min(78%, 360px);
-      aspect-ratio: 1;
-      display: grid;
-      place-items: center;
-      padding: 20px;
-      border: 2px solid var(--line);
-      border-radius: var(--radius);
-      background: #fff;
-      text-align: center;
-      box-shadow: 0 16px 34px rgba(31, 41, 55, .10);
+    .outfit-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
     }
-
-    .placeholder-figure {
-      width: min(170px, 58%);
-      aspect-ratio: .55;
-      border-radius: 999px 999px 12px 12px;
-      background:
-        radial-gradient(circle at 50% 19%, #f8d1b6 0 21%, transparent 22%),
-        radial-gradient(circle at 41% 18%, #1f2937 0 3%, transparent 4%),
-        radial-gradient(circle at 59% 18%, #1f2937 0 3%, transparent 4%),
-        linear-gradient(var(--accent, var(--teal)) 0 46%, #2f6fb6 46% 78%, #1f2937 78%);
-      margin: 0 auto 16px;
-      position: relative;
+    .outfit-links button, .set-choices button {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 9px;
+      background: white;
+      color: #425268;
+      font-weight: 700;
+      font-size: .82rem;
     }
-
-    .placeholder-preview.outfit-color-card {
-      aspect-ratio: auto;
-      min-height: 330px;
-      gap: 8px;
+    .outfit-links button[aria-pressed="true"], .set-choices button[aria-pressed="true"] {
+      color: var(--teal-dark);
+      border-color: var(--teal);
+      background: #e6fbf8;
     }
-
-    .outfit-color-figure {
-      --top-color: #ffffff;
-      --bottom-color: #ffffff;
-      --shoes-color: #ffffff;
-      width: min(190px, 64%);
-      aspect-ratio: .74;
-      margin: 0 auto 12px;
-      position: relative;
-      overflow: visible;
-      background: transparent;
-    }
-
-    .outfit-color-figure::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 50%;
-      width: 42%;
-      aspect-ratio: 1;
-      transform: translateX(-50%);
+    .outfit-links i, .thumb-media i {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
       border-radius: 50%;
-      border: 1px solid rgba(203, 213, 225, .9);
-      background: #f8d1b6;
-      z-index: 1;
+      border: 1px solid #132f4833;
+      vertical-align: middle;
+      margin-right: 4px;
     }
-
-    .outfit-layer {
+    .thumb-media i {
       position: absolute;
-      left: 10%;
-      right: 10%;
-      height: 20%;
-      border: 1px solid rgba(15, 23, 42, .12);
-      border-bottom: 0;
+      width: 16px;
+      height: 16px;
+      left: 5px;
+      bottom: 5px;
+      box-shadow: 0 0 0 2px #fff;
     }
-
-    .outfit-layer.top {
-      top: 31%;
-      border-radius: 10px 10px 0 0;
-      background: var(--top-color);
+    @media (max-width: 900px) {
+      .stage.fitting .main-preview { order: 1; margin-top: 0; min-height: 235px; }
+      .stage.fitting .main-preview .option-image { padding: 5px; }
+      .stage.fitting .detail-card { order: 1; margin-top: 6px; padding: 7px 12px; }
+      .stage.fitting .detail-card :is(.identity-preview, .step, .mini-meta, .detail-copy) { display: none; }
+      .stage.fitting .detail-name { font-size: 1rem; text-align: center; }
+      .stage.fitting .outfit-links { display: grid; grid-template-columns: repeat(2, 1fr); }
+      .stage.fitting .outfit-links button { padding: 5px 7px; }
+      .stage.fitting .thumb-grid[data-view="clothes"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
+      .stage.fitting .thumb-grid[data-view="clothes"] .thumb { grid-template-rows: 70px auto; padding: 4px; }
     }
-
-    .outfit-layer.bottom {
-      top: 51%;
-      background: var(--bottom-color);
-    }
-
-    .outfit-layer.shoes {
-      top: 71%;
-      border-bottom: 1px solid rgba(15, 23, 42, .12);
-      border-radius: 0 0 6px 6px;
-      background: var(--shoes-color);
-    }
-
-    .thumb-media .outfit-color-figure {
-      width: 70%;
-      height: auto;
-      margin: auto;
-      aspect-ratio: .62;
-    }
-
-    .placeholder-preview strong {
-      display: block;
-      font-size: 1rem;
-      margin-bottom: 6px;
-    }
-
-    .placeholder-preview span {
-      display: block;
-      color: var(--muted);
-      font-size: .88rem;
-      line-height: 1.45;
+    .thumb-grid[data-view="clothes"] .thumb { grid-template-rows: 100px auto; }
+    .thumb-media canvas.option-image { padding: 7px; }
+    .set-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .set-choices button:hover, .outfit-links button:hover { border-color: var(--teal); }
+    #pickHint .paste-tip {
+      color: var(--teal-dark);
+      font-size: .84rem;
+      line-height: 1.7;
       word-break: keep-all;
     }
+    #pickHint kbd {
+      background: #fff;
+      border: 1px solid #9ecfc6;
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      padding: 2px 5px;
+      font: inherit;
+    }
+    .option-image.pixel { image-rendering: pixelated; }
 
     .empty-preview {
       width: min(78%, 360px);
@@ -893,30 +855,6 @@
     .action.secondary {
       background: #e8eef5;
       color: #223044;
-    }
-
-    .sample {
-      border-top: 1px solid var(--line);
-      padding-top: 13px;
-      display: grid;
-      gap: 9px;
-    }
-
-    .sample img {
-      width: 100%;
-      max-height: 210px;
-      object-fit: contain;
-      background: #fff;
-      border-radius: var(--radius);
-      border: 1px solid var(--line);
-    }
-
-    .base-prompt {
-      margin: 0;
-      color: var(--muted);
-      font-size: .84rem;
-      line-height: 1.5;
-      word-break: keep-all;
     }
 
     .toast {
@@ -1282,7 +1220,7 @@
       <button class="hero-sample" type="button" id="openSampleModal" aria-haspopup="dialog">
         <img src="assets/completed-sns-character-sample.jpg" alt="">
         <span>
-          <strong>활용 예시</strong>
+          <strong>활용 예시 보기 ↗</strong>
           <span>SNS 프로필 화면 앞 웹툰 스타일 캐릭터</span>
         </span>
       </button>
@@ -1326,6 +1264,7 @@
           <button class="mobile-back" type="button" id="mobileBackToCategories">카테고리로 돌아가기</button>
         </div>
 
+        <nav class="outfit-links" id="outfitLinks" hidden aria-label="코디 바꾸기"></nav>
         <div class="preview-zone">
           <div class="main-preview" id="mainPreview" aria-label="선택 옵션 미리보기"></div>
           <div class="detail-card">
@@ -1351,14 +1290,15 @@
 
       <aside class="panel reference" aria-label="기준 이미지" hidden>
         <h2>기준 이미지</h2>
-        <button id="pickImage" type="button" aria-label="기준 이미지 선택 또는 교체">
+        <button id="pickImage" type="button" aria-label="기준 이미지 선택 또는 교체" aria-describedby="pickHint">
           <img id="referenceImage" alt="선택한 기준 캐릭터" hidden>
           <span id="pickHint">
             <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
               <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
             </svg>
             이미지 불러오기
-            <small>드래그 또는 붙여넣기<br>PNG · JPG · WebP</small>
+            <span class="paste-tip">복사한 이미지도<br>붙여넣을 수 있어요<br><kbd id="pasteKeys">Ctrl + V</kbd></span>
+            <small>파일 선택 또는 드래그<br>PNG · JPG · WebP</small>
           </span>
         </button>
         <input type="file" id="referenceFile" accept="image/png,image/jpeg,image/webp" hidden>
@@ -1420,15 +1360,11 @@
         </div>
         <p id="attachGuide" class="helper" hidden>먼저 이미지 생성 AI에 기준 이미지를 첨부한 뒤, 영어 또는 한국어 프롬프트를 복사해 붙여넣으세요. 프롬프트에는 이미지가 포함되지 않아요.</p>
 
-        <div class="sample">
-          <p class="step">활용 예시</p>
-          <img src="assets/completed-sns-character-sample.jpg" alt="SNS 프로필 화면 앞에 앉아 있는 웹툰 스타일 캐릭터 완성 예시">
-          <p class="base-prompt" id="basePrompt"></p>
-        </div>
       </aside>
     </main>
   </div>
 
+  <script src="wardrobe.js"></script>
   <script>
     const samplePromptEn = "Korean webtoon style SNS profile character, a cute black-haired character with round glasses, wearing a dark hoodie, gray rolled-up jeans, and black sneakers, sitting cross-legged in front of a large smartphone social media profile screen, smiling and making a peace sign, clean line art, soft cel shading, friendly profile mood, centered square composition, no readable text";
     const samplePromptKo = "한국 웹툰 스타일 SNS 프로필 캐릭터, 검은 머리와 둥근 안경을 쓴 귀여운 캐릭터, 어두운 후드티와 회색 롤업 청바지, 검정 운동화를 착용, 커다란 스마트폰 SNS 프로필 화면 앞에 양반다리로 앉아 미소 지으며 브이 포즈를 하는 모습, 깔끔한 선화, 부드러운 셀 채색, 친근한 프로필 분위기, 정사각형 중앙 배치, 읽을 수 있는 글자 없음";
@@ -1528,7 +1464,17 @@
           ["생일 축하", "holding a birthday cake", "pose_birthday.png", "생일 케이크를 들고 있는 모습"],
           ["응원하기", "cheering with both fists raised", "pose_cheering.png", "두 주먹을 들고 응원하는 모습"],
           ["춤추기", "dancing", "pose_dancing.png", "춤추는 모습"],
-          ["키스 날리기", "blowing a kiss", "pose_kiss.png", "손키스를 날리는 모습"]
+          ["키스 날리기", "blowing a kiss", "pose_kiss.png", "손키스를 날리는 모습"],
+          ["발표하기","presenting with a pointer in one hand and notes in the other","pose-15.webp","한 손에 지시봉을 들고 발표하는 모습"],
+          ["손 들기","raising one open hand straight above the head to ask a question","pose-16.webp","질문하려고 한 손을 머리 위로 쭉 든 모습"],
+          ["글쓰기","writing in a notebook with a pencil at a small desk","pose-17.webp","책상에서 연필로 공책에 글을 쓰는 모습"],
+          ["노트북 사용","sitting and typing on a laptop","pose-18.webp","앉아서 노트북으로 작업하는 모습"],
+          ["사진 찍기","holding a small camera with both hands and taking a photo","pose-19.webp","두 손으로 카메라를 들고 사진을 찍는 모습"],
+          ["브이 포즈","making a V sign beside one cheek","pose-20.webp","볼 옆에 브이 포즈를 하는 모습"],
+          ["폴짝 뛰기","jumping for joy with both feet off the ground and arms outstretched","pose-21.webp","두 팔을 벌리고 폴짝 뛰어오른 모습"],
+          ["인사하기","bowing politely from the waist with hands clasped in front","pose-22.webp","두 손을 모으고 허리를 숙여 인사하는 모습"],
+          ["우산 쓰기","holding an open yellow umbrella above the head","pose-23.webp","노란 우산을 펴서 들고 있는 모습"],
+          ["꽃다발 건네기","offering a colorful bouquet of flowers with both hands","pose-24.webp","두 손으로 꽃다발을 내미는 모습"]
         ]
       },
       {
@@ -1549,7 +1495,14 @@
           ["짜증", "annoyed", "feeling_annoyed.png", "약간 불만스러운 표정"],
           ["평온", "serene", "feeling_serene.png", "차분하고 평온한 표정"],
           ["호기심", "curious", "feeling_curious.png", "궁금해하는 표정"],
-          ["신남", "excited", "feeling_excited.png", "활기차고 신난 표정"]
+          ["신남", "excited", "feeling_excited.png", "활기차고 신난 표정"],
+          ["수줍음","a shy smile with pink cheeks and downcast eyes","feeling-11.webp","얼굴을 붉히며 살짝 눈을 내린 표정"],
+          ["뿌듯함","a proud smile with chin slightly raised and eyes gently closed","feeling-12.webp","턱을 살짝 들고 자신 있게 미소 짓는 표정"],
+          ["안도","a relieved exhale with relaxed eyebrows and softly closed eyes","feeling-13.webp","눈을 감고 안도의 한숨을 내쉬는 표정"],
+          ["졸림","yawning sleepily with heavy eyelids","feeling-14.webp","눈이 반쯤 감긴 채 하품하는 표정"],
+          ["삐침","pouting with puffed cheeks and looking sideways","feeling-15.webp","볼을 부풀리고 옆을 보며 토라진 표정"],
+          ["감동","a joyful smile with glistening tears welling up in both eyes","feeling-16.webp","눈물이 그렁그렁한 채 웃는 표정"],
+          ["윙크","a playful wink with a grin","feeling-17.webp","한쪽 눈을 찡긋 감고 장난스럽게 웃는 표정"]
         ]
       },
       {
@@ -1581,7 +1534,7 @@
           ["건장한", "sturdy", "body_sturdy.png", "단단하고 안정적인 체형"],
           ["근육질", "muscular", "body_muscular.png", "근육이 드러나는 체형"],
           ["운동선수 같은", "athletic", "body_athletic.png", "활동적인 운동선수 체형"],
-          ["키가 큰", "tall", "body_tall.png", "길고 큰 비율의 체형"]
+          ["키가 큰", "slightly taller with balanced stylized proportions and natural leg length", "body_tall.png", "전체 키가 살짝 크고 팔다리가 균형 잡힌 체형"]
         ]
       },
       {
@@ -1671,7 +1624,7 @@
         label: "상의",
         folder: "top",
         rule: "상의만 변경",
-        desc: "사람이 입지 않은 상의의 형태만 보여주는 예시입니다.",
+        desc: "상의와 색을 고르면 지금 고른 하의와 신발에 맞춰 입어 봐요.",
         template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the top: {value}. Full body, front view, centered, plain white background, no text.",
         options: [
           ["후드티", "hoodie", "top_hoodie.png", "편한 후드티"],
@@ -1716,7 +1669,7 @@
         label: "하의",
         folder: "bottom",
         rule: "하의만 변경",
-        desc: "사람이 입지 않은 하의의 형태만 보여주는 예시입니다.",
+        desc: "고른 상의에 어울리는 하의와 색을 찾아보세요.",
         template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the bottom: {value}. Full body, front view, centered, plain white background, no text.",
         options: [
           ["청바지", "jeans", "bottom_jeans.png", "기본 청바지"],
@@ -1758,7 +1711,7 @@
         label: "신발",
         folder: "shoes",
         rule: "신발만 변경",
-        desc: "사람이 신지 않은 신발의 형태만 보여주는 예시입니다.",
+        desc: "지금 입은 옷과 함께 신발의 모양과 색을 비교해 보세요.",
         template: "Keep this exact same character (same face, body, pose, lighting, white background). Change ONLY the shoes: {value}. Full body, front view, centered, plain white background, no text.",
         options: [
           ["기본 신발", "basic shoes", "shoes_basic.png", "단순한 기본 신발"],
@@ -1770,7 +1723,7 @@
           ["로퍼", "loafers", "shoes_loafers.png", "캐주얼한 로퍼"],
           ["힐", "heels", "shoes_heels.png", "굽이 있는 신발"],
           ["플랫슈즈", "flats", "shoes_flats.png", "낮고 편한 플랫슈즈"],
-          ["운동화", "white athletic running shoes", "shoes_running.png", "흰색 러닝 운동화"]
+          ["운동화", "athletic running shoes", "shoes_running.png", "가벼운 러닝 운동화"]
         ]
       },
       {
@@ -1820,6 +1773,7 @@
     ];
     const categories = categoryOrder.map(key => allCategories.find(category => category.key === key));
     const identityKeys = ["graphic", "gender", "age"];
+    const clothingKeys = ["top", "topColor", "bottom", "bottomColor", "shoes", "shoesColor"];
     const illustrationKeys = ["face", "body", "haircolor", "hair", "glasses"];
     const contextKeys = ["viewpoint", "usage", "sns"];
     const variationCategories = ["feeling", "pose", "viewpoint", "usage", "sns"].map(key => allCategories.find(category => category.key === key));
@@ -1845,7 +1799,6 @@
     const summary = document.querySelector("#summary");
     const mainPrompt = document.querySelector("#mainPrompt");
     const koreanPrompt = document.querySelector("#koreanPrompt");
-    const basePrompt = document.querySelector("#basePrompt");
     const toast = document.querySelector("#toast");
     const resetActive = document.querySelector("#resetActive");
     const resetAll = document.querySelector("#resetAll");
@@ -1863,6 +1816,7 @@
     const variationStep = document.querySelector("#variationStep");
     const picker = document.querySelector("#pickImage");
     const referenceImage = document.querySelector("#referenceImage");
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelector("#pasteKeys").textContent = "⌘ + V";
     const referenceFile = document.querySelector("#referenceFile");
     const imageStatus = document.querySelector("#imageStatus");
     const variationOptions = document.querySelector("#variationOptions");
@@ -2084,12 +2038,14 @@
     function renderCategories() {
       const mobileCharacter = document.querySelector("#mobileCharacter");
       const activeDetail = illustrationKeys.includes(activeCategory) && state.selections[activeCategory] !== null;
-      mobileCharacter.hidden = !activeDetail && !identityKeys.some(key => state.selections[key] !== null);
+      const showLook = clothingKeys.includes(activeCategory);
+      mobileCharacter.hidden = !showLook && !activeDetail && !identityKeys.some(key => state.selections[key] !== null);
       if (!mobileCharacter.hidden) {
         const category = getCategory(activeCategory);
         const label = activeDetail ? [styleCaption(), getSelected(category)[0]].join(" · ") : identityCaption();
         const path = activeDetail ? optionPath(activeCategory, state.selections[activeCategory]) : personPath();
-        mobileCharacter.replaceChildren(optionImage(path, ""), label);
+        if (showLook) mobileCharacter.replaceChildren(outfitPreview(outfitModel()), styleCaption() + " · 코디");
+        else mobileCharacter.replaceChildren(optionImage(path, ""), label);
       }
       categoryList.innerHTML = "";
       categoryCount.textContent = `${categories.length}개`;
@@ -2117,6 +2073,24 @@
       categoryTitle.textContent = category.label;
       categoryDesc.textContent = category.desc;
       const illustrated = illustrationKeys.includes(category.key);
+      renderOutfitTools(category.key);
+      if (clothingKeys.includes(category.key)) {
+        const key = category.folder;
+        const garment = getCategory(key);
+        const item = getSelected(garment);
+        const color = getSelected(getCategory(key+"Color"));
+        const model = outfitModel();
+        optionName.textContent = [color?.[0], item?.[0]].filter(Boolean).join(" ") || "기본 코디";
+        optionDesc.textContent = selected?.[3] || "아래에서 모양이나 색을 골라 보세요.";
+        englishValue.textContent = [color?.[1]?.split(" ")[0], item?.[1]].filter(Boolean).join(" ");
+        changeRule.textContent = "기본 얼굴에 옷과 색을 맞춰 보는 예시예요. 선택한 머리와 안경은 최종 프롬프트에 반영돼요.";
+        document.querySelector("#identityPreview").hidden = false;
+        document.querySelector("#identityImage").replaceChildren(outfitPreview(model, key, optionName.textContent));
+        document.querySelector("#identityCaption").textContent = garment.label + " 미리보기";
+        mainPreview.replaceChildren(outfitPreview(model));
+        renderThumbs(category);
+        return;
+      }
       const showIdentity = !identityKeys.includes(category.key) && !!selected &&
         (illustrated || identityKeys.some(key => state.selections[key] !== null));
       document.querySelector("#identityPreview").hidden = !showIdentity;
@@ -2186,9 +2160,7 @@
     }
 
     function renderMainPreview(category, option) {
-      const media = category.colorOnly
-        ? outfitColorPreview(option, category)
-        : optionImage(option.path, option.ko);
+      const media = optionImage(option.path, option.ko);
       mainPreview.replaceChildren(media);
     }
 
@@ -2196,7 +2168,7 @@
       const references = entries.filter(({ category }) => illustrationKeys.includes(category.key));
       const container = document.querySelector("#selectedReferences");
       const list = document.querySelector("#referenceList");
-      container.hidden = !references.length;
+      container.hidden = !references.length && !hasOutfit();
       list.replaceChildren();
       for (const { category, option } of references) {
         const button = document.createElement("button");
@@ -2212,68 +2184,106 @@
         };
         list.appendChild(button);
       }
+      if (hasOutfit()) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.append(outfitPreview(outfitModel()), "코디");
+        button.onclick = () => goToClothes("top");
+        list.append(button);
+      }
     }
 
-    function outfitColorPreview(option, category) {
-      const wrap = document.createElement("div");
-      wrap.className = "placeholder-preview outfit-color-card";
-      wrap.appendChild(outfitColorFigure(option, category));
-
-      const title = document.createElement("strong");
-      title.textContent = option.ko;
-      const desc = document.createElement("span");
-      desc.textContent = "위에서부터 상의 색, 하의 색, 신발 색입니다. 현재 선택한 색은 해당 층에만 반영됩니다.";
-      wrap.append(title, desc);
-      return wrap;
-    }
-
-    function outfitColorFigure(option, category) {
-      const figure = document.createElement("div");
-      figure.className = "outfit-color-figure";
-      const colors = outfitLayerColors(option, category);
-      figure.style.setProperty("--top-color", colors.top);
-      figure.style.setProperty("--bottom-color", colors.bottom);
-      figure.style.setProperty("--shoes-color", colors.shoes);
-      figure.innerHTML = `
-        <div class="outfit-layer top"></div>
-        <div class="outfit-layer bottom"></div>
-        <div class="outfit-layer shoes"></div>
-      `;
-      return figure;
-    }
-
-    function outfitLayerColors(option, category) {
-      const layer = {
-        top: selectedSwatch("topColor"),
-        bottom: selectedSwatch("bottomColor"),
-        shoes: selectedSwatch("shoesColor")
+    function outfitModel(overrides = {}) {
+      const s = { ...state.selections, ...overrides };
+      const model = {
+        graphic: s.graphic ?? 0, gender: s.gender ?? 0, age: s.age ?? 1, body: s.body ?? 0,
+        top: s.top ?? 1, bottom: s.bottom ?? 2, shoes: s.shoes ?? 9,
+        hasBottom: s.bottom !== null || s.bottomColor !== null
       };
-      if (category.key === "topColor") layer.top = option.swatch || layer.top;
-      if (category.key === "bottomColor") layer.bottom = option.swatch || layer.bottom;
-      if (category.key === "shoesColor") layer.shoes = option.swatch || layer.shoes;
-      return layer;
+      for (const key of ["topColor", "bottomColor", "shoesColor"]) {
+        const raw = getCategory(key).options[s[key]];
+        model[key] = raw ? colors[raw[4]] : "#ffffff";
+      }
+      return model;
     }
 
-    function selectedSwatch(categoryKey) {
-      const category = getCategory(categoryKey);
-      const selected = getSelected(category);
-      if (!selected) return "#ffffff";
-      const option = optionObject(category, selected, selectedIndex(category));
-      return option.swatch || "#ffffff";
+    function hasOutfit() {
+      return clothingKeys.some(key => state.selections[key] !== null);
+    }
+
+    function outfitPreview(model, focus = "", alt = "선택한 옷과 신발을 입은 코디 예시") {
+      const canvas = document.createElement("canvas");
+      canvas.className = "option-image" + (model.graphic === 5 ? " pixel" : "");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", alt);
+      if (focus) {
+        drawLook(canvas, model, focus);
+        canvas.ready = Promise.resolve(canvas);
+      } else {
+        const path = personPath(model);
+        canvas.ready = loadImage(path).then(image => {
+          const cut = fittingCuts[model.graphic * 2 + model.gender][model.age];
+          drawLook(canvas, model, "", {image, cut});
+          return canvas;
+        }).catch(() => {
+          canvas.replaceWith(optionImage(path, "기준 캐릭터"));
+          return null;
+        });
+      }
+      return canvas;
+    }
+
+    function goToClothes(key) {
+      activeCategory = key;
+      saveState();
+      render();
+      if (mobileQuery.matches) showMobilePanel("options", true);
+      else document.querySelector(".stage").scrollIntoView({ block: "nearest" });
+    }
+
+    function renderOutfitTools(key) {
+      const links = document.querySelector("#outfitLinks");
+      links.hidden = !clothingKeys.includes(key);
+      document.querySelector(".stage").classList.toggle("fitting", !links.hidden);
+      links.replaceChildren();
+      if (links.hidden) return;
+      const model = outfitModel();
+      for (const item of clothingKeys) {
+        const cat = getCategory(item);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(item === key));
+        if (cat.colorOnly) {
+          const dot = document.createElement("i");
+          dot.style.background = model[item];
+          button.append(dot);
+        }
+        button.append(cat.label);
+        button.onclick = () => goToClothes(item);
+        links.append(button);
+      }
+    }
+
+    function finishOptionPick(category) {
+      saveState();
+      render();
+      if (clothingKeys.includes(category.key)) {
+        const stage = document.querySelector(".stage");
+        stage.scrollTop = 0;
+        if (mobileQuery.matches) showMobilePanel("options", true);
+      } else if (mobileQuery.matches) showMobilePanel("categories", true);
     }
 
     function renderThumbs(category) {
       thumbGrid.innerHTML = "";
-      thumbGrid.dataset.view = identityKeys.includes(category.key) || category.key === "body" ? "body" : illustrationKeys.includes(category.key) ? "portrait" : "standard";
+      thumbGrid.dataset.view = clothingKeys.includes(category.key) ? "clothes" : identityKeys.includes(category.key) || category.key === "body" ? "body" : illustrationKeys.includes(category.key) ? "portrait" : "standard";
       const resetButton = document.createElement("button");
       resetButton.type = "button";
       resetButton.className = `thumb reset-thumb${getSelected(category) ? "" : " active"}`;
       resetButton.textContent = "선택 안 함";
       resetButton.addEventListener("click", () => {
         state.selections[category.key] = null;
-        saveState();
-        render();
-        if (mobileQuery.matches) showMobilePanel("categories", true);
+        finishOptionPick(category);
       });
       thumbGrid.appendChild(resetButton);
 
@@ -2285,18 +2295,23 @@
         const media = document.createElement("div");
         media.className = "thumb-media";
 
-        media.appendChild(category.colorOnly
-          ? outfitColorFigure(option, category)
-          : optionImage(option.path));
+        if (clothingKeys.includes(category.key)) {
+          const model = outfitModel({ [category.key]: index });
+          media.append(outfitPreview(model, category.folder, option.ko));
+          if (category.colorOnly) {
+            const dot = document.createElement("i");
+            dot.style.background = option.swatch;
+            media.append(dot);
+          }
+        } else media.appendChild(optionImage(option.path));
+        button.setAttribute("aria-pressed", String(index === selectedIndex(category)));
 
         const label = document.createElement("span");
         label.textContent = option.ko;
         button.append(media, label);
         button.addEventListener("click", () => {
           state.selections[category.key] = index;
-          saveState();
-          render();
-          if (mobileQuery.matches) showMobilePanel("categories", true);
+          finishOptionPick(category);
         });
         thumbGrid.appendChild(button);
       });
@@ -2308,6 +2323,7 @@
       const graphicEntry = entries.find(({ category }) => category.key === "graphic");
       const englishParts = buildEnglishParts(entries);
       const koreanParts = entries.map(({ category, option }) => `${category.label} ${option.ko}`);
+      if (state.selections.body === 7) koreanParts.push("다리를 과장하지 않고 그림체에 맞는 균형 잡힌 비율");
       const constraintsEn = [
         graphicEntry ? "Apply this selected graphic style consistently to the face, hair, outfit, and all changed parts" : "",
         "one full-body character standing naturally with arms relaxed at the sides",
@@ -2336,14 +2352,13 @@
       const choices = entries.map(({ option }) => option.ko).join(" · ");
       copySelectedImages.disabled = !entries.length;
       summary.textContent = ["기본 자세 · 옅은 미소 · 전신", choices].join("\n").trim();
-      basePrompt.textContent = `영어 예시: ${samplePromptEn}\n\n한글 예시: ${samplePromptKo}`;
     }
 
     function switchStep(toVariations) {
       varying = toVariations;
       baseStep.setAttribute("aria-pressed", String(!varying));
       variationStep.setAttribute("aria-pressed", String(varying));
-      document.querySelectorAll(".rail, .stage, .next-step, .sample, #copySelectedImages, #selectedReferences")
+      document.querySelectorAll(".rail, .stage, .next-step, #copySelectedImages, #selectedReferences")
         .forEach(el => el.hidden = varying);
       document.querySelectorAll(".reference, .variations, #attachGuide")
         .forEach(el => el.hidden = !varying);
@@ -2369,13 +2384,18 @@
       referenceFile.value = "";
     };
     document.querySelector("#trySample").onclick = () => {
+      if (hasOutfit()) {
+        const preview = outfitPreview(outfitModel());
+        setReference(preview);
+        return;
+      }
       const build = state.selections.body;
       setReference(build === null ? personPath() : optionPath("body", build));
     };
     document.querySelector("#removeImage").onclick = () => setReference(null);
     document.addEventListener("paste", event => {
       if (!varying) return;
-      const file = event.clipboardData?.files[0];
+      const file = Array.from(event.clipboardData?.files || []).find(item => item.type.startsWith("image/"));
       if (file) {
         event.preventDefault();
         setReference(file);
@@ -2395,6 +2415,25 @@
     let referenceVersion = 0;
     async function setReference(source) {
       const version = ++referenceVersion;
+      if (source instanceof HTMLCanvasElement) {
+        try {
+          if (!await source.ready) throw new Error("Preview unavailable");
+          if (version !== referenceVersion) return;
+          if (source.classList.contains("pixel")) {
+            const enlarged = document.createElement("canvas");
+            enlarged.width = source.width * 6;
+            enlarged.height = source.height * 6;
+            const ctx = enlarged.getContext("2d");
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(source, 0, 0, enlarged.width, enlarged.height);
+            source = enlarged;
+          }
+          source = source.toDataURL("image/png");
+        } catch {
+          source = personPath();
+        }
+      }
+      if (version !== referenceVersion) return;
       const isFile = source instanceof File;
       if (isFile && !["image/png", "image/jpeg", "image/webp"].includes(source.type)) {
         imageStatus.textContent = "PNG, JPG, WebP 이미지를 선택하세요.";
@@ -2450,7 +2489,7 @@
       formats.forEach(button => button.setAttribute("aria-pressed", String(format === button.dataset.format)));
       document.querySelector("#variationHelp").textContent = format === "single"
         ? "바꾸고 싶은 항목만 고르세요. 표정과 동작은 선택하지 않으면 원본을 유지해요."
-        : "한 장에 담을 예시를 2개 이상 고르세요. 선택한 순서대로 배치해요.";
+        : "추천 모음으로 시작하거나 2개 이상 직접 고르세요. 누른 순서대로 한 장에 담아요.";
       variationOptions.replaceChildren();
       const context = document.createElement("details");
       context.className = "context-options";
@@ -2460,6 +2499,25 @@
       context.appendChild(contextTitle);
       if (format === "single") variationOptions.appendChild(context);
 
+      if (format !== "single") {
+        const choices = document.createElement("div");
+        choices.className = "set-choices";
+        const groups = format === "feeling"
+          ? [["기본 감정", [0,1,2,3,5,9]], ["마음 전하기", [11,12,13,15,16,17]], ["하루의 기분", [14,8,6,7,10,1]]]
+          : [["인사와 응원", [0,1,2,3,12,22]], ["학교생활", [16,17,8,18,15,2]], ["특별한 날", [10,11,19,20,21,24]]];
+        for (const [label, indices] of groups) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = label;
+          button.dataset.indices = indices.join(",");
+          button.onclick = () => {
+            sheets[format] = [...indices];
+            updateVariations();
+          };
+          choices.append(button);
+        }
+        variationOptions.append(choices);
+      }
       for (const category of variationCategories) {
         const { key, options } = category;
         if (format !== "single" && format !== key) continue;
@@ -2516,6 +2574,9 @@
 
     function updateVariations() {
       toast.textContent = "";
+      variationOptions.querySelectorAll(".set-choices button").forEach(button => {
+        button.setAttribute("aria-pressed", String(button.dataset.indices === sheets[format].join(",")));
+      });
       variationOptions.querySelectorAll(".variation-grid").forEach(grid => {
         const selected = chosenIndices(grid.dataset.key);
         grid.querySelectorAll(".thumb").forEach((button, index) => {
@@ -2569,7 +2630,7 @@
         summary.textContent = count < 2 ? "모음에는 두 가지 이상이 필요해요."
           : `${faces ? "표정" : "동작"} ${count}종 · 한 장\n${picks.map(item => item[0]).join(" → ")}`;
         if (count >= 2) {
-          const cols = count === 2 || count === 4 ? 2 : count <= 9 ? 3 : 4;
+          const cols = count === 2 || count === 4 ? 2 : count <= 9 ? 3 : count <= 16 ? 4 : count === 18 ? 6 : 5;
           const rows = Math.ceil(count / cols);
           const subjectsEn = faces ? "front-facing close-ups with only the expression changed" : "full-body poses with the original facial expression";
           const subjectsKo = faces ? "표정만 바꾼 정면 얼굴 확대 그림" : "원래 표정을 유지한 전신 동작";
@@ -2600,11 +2661,9 @@
         if (category.key === "age") return option.en === "10s" ? "teenager" : `in their ${option.en}`;
         if (category.key === "haircolor") return `${option.en} hair`;
         if (category.key === "top") return `wearing ${option.en}`;
-        if (category.key === "topColor") return `top clothing color: ${option.en}`;
+        if (category.colorOnly) return option.en;
         if (category.key === "bottom") return option.en;
-        if (category.key === "bottomColor") return `bottom clothing color: ${option.en}`;
         if (category.key === "shoes") return `wearing ${option.en}`;
-        if (category.key === "shoesColor") return `shoe color: ${option.en}`;
         return option.en;
       }).filter(Boolean);
     }
@@ -2653,7 +2712,7 @@
         return;
       }
 
-      if (location.protocol === "file:") {
+      if (location.protocol === "file:" && typeof previewFiles === "undefined") {
         showToast("open-copy-mode.cmd로 열고 다시 복사해 주세요.");
         return;
       }
@@ -2677,6 +2736,19 @@
 
     function selectedImageEntriesForCopy() {
       const entries = selectedEntries();
+      if (hasOutfit()) {
+        const look = outfitModel();
+        for (const key of ["top", "bottom", "shoes"]) {
+          const item = entries.find(entry => entry.category.key === key);
+          const color = entries.find(entry => entry.category.key === key + "Color");
+          if (item && color) {
+            item.option.ko = color.option.ko + " " + item.option.ko;
+            entries.splice(entries.indexOf(color), 1);
+          }
+          if (item || color) (item || color).look = look;
+        }
+        entries.push({ category: {key:"look",label:"코디"}, option: {ko:styleCaption()}, look });
+      }
       const people = entries.filter(({ category }) => identityKeys.includes(category.key));
       if (people.length < 2) return entries;
       const other = entries.filter(({ category }) => !identityKeys.includes(category.key));
@@ -2788,51 +2860,21 @@
       ctx.strokeStyle = "#d8e0e8";
       ctx.stroke();
 
-      if (option.path) {
-        const image = await loadImage(option.path);
+      if (entry.look || option.path) {
+        const image = entry.look
+          ? await outfitPreview(entry.look, category.folder || "").ready
+          : await loadImage(option.path);
+        if (!image) throw new Error("코디 이미지를 불러올 수 없습니다.");
         const scale = Math.min(width * .82 / image.width, mediaH * .86 / image.height);
         const drawW = image.width * scale;
         const drawH = image.height * scale;
         ctx.drawImage(image, x + (width - drawW) / 2, y + (mediaH - drawH) / 2, drawW, drawH);
-      } else if (category.colorOnly) {
-        drawOutfitColorTile(ctx, entry, x, y, width, mediaH);
-      } else {
-        ctx.fillStyle = option.swatch || "#eef3f7";
-        roundRect(ctx, x + 16, y + 18, width - 32, mediaH - 28, 8);
-        ctx.fill();
       }
 
       ctx.fillStyle = "#1f2937";
       ctx.fillText(entry.role || category.label, x + width / 2, y + mediaH + 18);
       ctx.fillStyle = "#64748b";
       ctx.fillText(option.ko, x + width / 2, y + mediaH + 40, width - 10);
-    }
-
-    function drawOutfitColorTile(ctx, entry, x, y, width, mediaH) {
-      const colors = outfitLayerColors(entry.option, entry.category);
-      const figureW = width * .5;
-      const figureH = mediaH * .82;
-      const fx = x + (width - figureW) / 2;
-      const fy = y + 12 + (mediaH - figureH) / 2;
-      const headR = figureW * .21;
-      const layerX = fx + figureW * .1;
-      const layerW = figureW * .8;
-      const topY = fy + figureH * .31;
-      const layerH = figureH * .2;
-
-      ctx.fillStyle = "#f8d1b6";
-      ctx.beginPath();
-      ctx.arc(fx + figureW / 2, fy + headR, headR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(203, 213, 225, .9)";
-      ctx.stroke();
-
-      [["top", colors.top], ["bottom", colors.bottom], ["shoes", colors.shoes]].forEach(([key, color], index) => {
-        ctx.fillStyle = color;
-        ctx.fillRect(layerX, topY + index * layerH, layerW, layerH);
-        ctx.strokeStyle = "rgba(15, 23, 42, .18)";
-        ctx.strokeRect(layerX, topY + index * layerH, layerW, layerH);
-      });
     }
 
     async function loadImage(src) {
