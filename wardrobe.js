@@ -50,6 +50,8 @@ function portraitLayer(model, image, hair, cut) {
   const [x, y, d] = hair ? styles[model.hair] : ages[age];
   const source = hair || image;
   const size = source.width / 252;
+  const flat = graphic === 3;
+  const pixel = graphic === 5;
   const neck = hair ? y + d * [3.66,3.58,3.38,2.94,3.46,2.76][graphic] : cut[1]/size;
   const crown = hair ? 5 : cut[2]/size;
   const width = hair ? d * (gender ? 1.98 : 2.18) : cut[3]/size;
@@ -61,23 +63,41 @@ function portraitLayer(model, image, hair, cut) {
   layer.height = Math.ceil((hair ? 252 : neck)*size);
   const c = layer.getContext("2d",{willReadFrequently:true});
   c.drawImage(source,0,0);
-  // Retain the selected age's eyes, nose and smile inside the new hairline.
-  if (hair) {
+  // The hairstyle art already has the default young adult face. Keep its
+  // original linework on graphic styles with hard edges.
+  const compact = flat || pixel;
+  if (hair && !(compact && age === 1)) {
     const features = document.createElement("canvas");
     features.width = layer.width;
     features.height = layer.height;
     const f = features.getContext("2d");
     f.translate(x*size, y*size);
     f.scale(d*size,d*size);
+    // Keep the hairstyle portrait's jaw and fringe. Flat and pixel faces have
+    // a shorter distance from the pupils to the chin than rendered faces.
+    if (flat) f.scale(1, gender ? 1.15 : 1.08);
     f.drawImage(image,-ax/ad,-ay/ad,252/ad,252*image.height/image.width/ad);
     f.globalCompositeOperation = "destination-in";
-    f.translate(0,.54);
-    f.scale(2.22,2.08);
-    const mask = f.createRadialGradient(0,0,.66,0,0,1);
-    mask.addColorStop(0,"white");
-    mask.addColorStop(1,"transparent");
-    f.fillStyle = mask;
-    f.fillRect(-10,-10,20,20);
+    if (compact) {
+      // Keep a level upper edge above both eyes and curve in under the smile.
+      f.beginPath();
+      f.moveTo(-1.8,-.55);
+      f.lineTo(1.8,-.55);
+      f.bezierCurveTo(2,1.05,1.12,1.68,0,1.68);
+      f.bezierCurveTo(-1.12,1.68,-2,1.05,-1.8,-.55);
+      f.closePath();
+      f.fillStyle = "white";
+      if (flat) f.filter = "blur(2px)";
+      f.fill();
+    } else {
+      f.translate(0,.54);
+      f.scale(2.04,1.82);
+      const mask = f.createRadialGradient(0,0,.66,0,0,1);
+      mask.addColorStop(0,"white");
+      mask.addColorStop(1,"transparent");
+      f.fillStyle = mask;
+      f.fillRect(-10,-10,20,20);
+    }
     c.drawImage(features,0,0);
   }
 
@@ -115,11 +135,20 @@ function portraitLayer(model, image, hair, cut) {
           buf[j+3] = long && u>minX && l<192 && hasVolume(j) ? 255*clamp((192-l)/83)*end : 0;
           if (!buf[j+3]) continue;
         }
-        if (!tint || (v > -1.32 && v<2.72 && u < (v>1.6 ? 1.75 : 1.96) && (v>-.45 || u>.33))) continue;
+        if (!tint) continue;
+        if (flat && v>-.58 && v<1.78 && u<1.57) continue;
         const skin = buf[j]-buf[j+2]>34 && buf[j]>160;
         if (skin) continue;
         let mix = clamp((196-l)/64) * clamp((l-8)/28);
-        if (graphic===3 || graphic===5) mix=clamp((160-l)/48)*clamp((l-14)/27);
+        if (flat || pixel) mix=clamp((160-l)/48)*clamp((l-14)/27);
+        if (!mix) continue;
+        if (!flat) {
+          // Feather around each eye and the mouth so bangs and side locks
+          // can take the tint all the way to the edge of the face.
+          const eye = ((u-1)/.64)**2 + ((v+.22)/.95)**2;
+          const lowerFace = (u/1.4)**2 + ((v-.94)/1.45)**2;
+          mix *= clamp((Math.min(eye, lowerFace)-.75)/.85);
+        }
         const light = (l-[47,44,54,62,82,61][graphic]) / 105;
         for (let channel=0;channel<3;channel++) {
           const base = tint[channel];
@@ -135,7 +164,9 @@ function portraitLayer(model, image, hair, cut) {
   const middle = hair ? x*size : cut[0];
   const neckRow = c.getImageData(0,Math.floor(neck*size)-2,layer.width,1).data;
   const centre = Math.round(middle);
-  const tone = Array.from(neckRow.slice(centre*4,centre*4+3));
+  // The bottom row in a flat portrait can still contain the black chin stroke.
+  const tone = flat && neckRow[centre*4]<160 ? [255,226,202]
+    : Array.from(neckRow.slice(centre*4,centre*4+3));
   const edge = side => {
     const limit = Math.ceil(d*size*1.65);
     for (let i=1; i<limit; i++) {
@@ -466,7 +497,9 @@ function drawLook(canvas, model, focus, head) {
     // Draw the rear rim behind the skin and below the portrait cut.
     if(top===0) shape("M102 172Q93 161 104 154Q115 153 150 154Q185 153 196 154Q207 161 198 172L151 187Z",shade(c,-.35));
     if (!focus) {
-      const l = 150+head.neckLeft/scale, r = 150+head.neckRight/scale;
+      // The scan locates the inner edge. Centre the bold cartoon stroke on it.
+      const inset = flat ? outline/2 : 0;
+      const l = 150+head.neckLeft/scale-inset, r = 150+head.neckRight/scale+inset;
       const neckline = "M"+l+" 150.9 Q"+l+" 159 119 163 L150 198 L181 163 Q"+r+" 159 "+r+" 150.9";
       const gradient = ctx.createLinearGradient(0,151,0,171);
       gradient.addColorStop(0,"rgb("+head.tone.join(",")+")");
@@ -510,6 +543,17 @@ function drawLook(canvas, model, focus, head) {
     if(top===4) {
       shape("M105 238H195V250H105Z",edge,edge);
       for(let x=90;x<=210;x+=30)tint("M"+(150+(x-150)*.46)+" 250L"+(x-11)+" 352H"+x+"Z");
+      // The flared skirt passes behind the hands and forearms.
+      if (!focus) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0,250,300,110);
+        ctx.clip();
+        ctx.translate(0,172*(1-reach));
+        ctx.scale(1,reach);
+        both(()=>arm(false));
+        ctx.restore();
+      }
     }
     if(jacket) {
       both(()=>{
