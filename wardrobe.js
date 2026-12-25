@@ -42,42 +42,87 @@ const garmentAnchors = [
   [508,805,70,262], [495,794,71,288]
 ];
 
-function figureLandmarks({graphic, gender, age, body}) {
+// Target crown-to-neck height, neck-to-hem height and total height in heads.
+// Use separate fits for the two sets of illustrations in each style.
+const figureProfiles = [
+  [220,218,3.40], [218,215,3.40], // studio
+  [223,215,3.32], [230,214,3.32], // animation
+  [214,204,3.45], [214,202,3.45], // webtoon
+  [255,210,3.18], [270,202,3.00], // flat
+  [220,207,3.30], [213,200,3.30], // watercolour
+  [228,212,3.35], [249,195,3.25]  // pixel
+];
+
+function figureLandmarks({graphic, gender, age, body = 0}) {
   const row = graphic*2+gender;
-  const [hem, cuff] = garmentAnchors[row];
+  const [hem, cuff, , tallNeck] = garmentAnchors[row];
   const youth = !body && age === 0;
+  const tall = body === 7;
   const waist = hem + (youth ? 13 : body === 2 ? 32 : 0);
-  const ankle = cuff + (youth ? 2 : body === 7 ? -9 : 0);
-  const [,neck,crown] = fittingCuts[row][body ? 1 : age];
-  // Watercolour uses the full 3.3-head correction. Other styles keep their
-  // original per-style limits, with the face, torso and shoes left intact.
-  const excess = Math.max(0,878-crown-3.3*(neck-crown));
-  const reduction = [.18,.15,.20,.15,1,.15][graphic];
-  const legTrim = Math.round(Math.min(excess,(ankle-waist)*reduction));
-  // On shorter builds keep the hands above the knee, leaving room for
-  // cuffs and lower legs instead of compressing them into the shoes.
-  const armTrim = Math.round(Math.max((waist+96-neck)*.05,96-(ankle-waist-legTrim)*.43));
-  return {waist, ankle, youth, legTrim, armTrim};
+  const ankle = cuff + (youth ? 2 : tall ? -9 : 0);
+  const [cx,neck,crown] = fittingCuts[row][body ? 1 : age];
+  // The male cartoon build tiles still have jaw ink at the person tile's cut.
+  const sourceNeck = (tall ? tallNeck : neck) + (row===6 && body ? 6 : 0);
+  const [span,torso,heads] = figureProfiles[row];
+  const headHeight = span - (youth ? 6 : 0);
+  const outCrown = tall ? 38 : crown;
+  const outNeck = outCrown+headHeight;
+  const outWaist = outNeck+torso+(body===2 ? 14 : tall ? 12 : youth ? -5 : 0);
+  const sole = outCrown+Math.round(heads*headHeight)+(tall ? 32 : 0);
+  const outAnkle = sole-(878-ankle);
+  // Preserve the shoes at their original scale and leave space below the hands.
+  const hand = waist+96;
+  const outHand = outWaist + Math.min(81,Math.round((outAnkle-outWaist)*.37));
+  return {cx, sourceNeck, waist, ankle, hand, youth, headHeight, outCrown, outNeck,
+    outWaist, outHand, outAnkle, sole};
 }
 
-// Move the shoes intact. The fingertips overlap the top of the trousers,
-// so shorten that section by the arm adjustment, then finish the legs.
-function fitProportions(canvas, model) {
-  const {waist, ankle, legTrim, armTrim} = figureLandmarks(model);
-  if (!legTrim) return canvas;
+// Render the same anchored bands for the original tiles and the dressing room.
+// The head uses a uniform scale, so glasses and eyes remain aligned.
+function fitProportions(canvas, model, head) {
+  const fit = figureLandmarks(model);
+  const {cx,sourceNeck,waist,hand,ankle,outNeck,outWaist,outHand,outAnkle,headHeight} = fit;
   const ctx = canvas.getContext("2d");
-  const {width, height} = canvas;
-  const hand = waist+96;
-  const lift = Math.min(armTrim,legTrim);
+  const {width,height} = canvas;
+  const source = document.createElement("canvas");
+  source.width = width;
+  source.height = height;
+  source.getContext("2d").drawImage(canvas,0,0);
   ctx.save();
-  ctx.imageSmoothingEnabled = model.graphic !== 5;
-  // Draw upwards in order so each source band is still untouched when read.
-  ctx.drawImage(canvas,0,waist,width,hand-waist,0,waist,width,hand-waist-lift);
-  ctx.drawImage(canvas,0,hand,width,ankle-hand,0,hand-lift,width,ankle-hand-legTrim+lift);
-  ctx.drawImage(canvas,0,ankle,width,height-ankle,0,ankle-legTrim,width,height-ankle);
   ctx.fillStyle = "white";
-  ctx.fillRect(0,height-legTrim,width,legTrim);
+  ctx.fillRect(0,0,width,height);
+  ctx.imageSmoothingEnabled = model.graphic !== 5;
+  ctx.imageSmoothingQuality = "high";
+  const band = (from,to,start,end) =>
+    ctx.drawImage(source,0,from,width,to-from,0,start,width,end-start);
+  band(sourceNeck,waist,outNeck,outWaist);
+  band(waist,hand,outWaist,outHand);
+  band(hand,ankle,outHand,outAnkle);
+  band(ankle,height,outAnkle,outAnkle+height-ankle);
+  const [,neck,crown] = fittingCuts[model.graphic*2+model.gender][model.age];
+  const scale = headHeight/(neck-crown);
+  ctx.translate(cx,outNeck);
+  ctx.scale(scale,scale);
+  ctx.translate(-cx,-sourceNeck);
+  const {layer,left,top,sx,sy} = head;
+  // Clip the portrait at the neckline, except for hanging locks.
+  ctx.beginPath();
+  ctx.rect(-width,-height,3*width,height+sourceNeck);
+  if (head.long) {
+    ctx.rect(-width,sourceNeck,width+cx-20,height);
+    ctx.rect(cx+20,sourceNeck,width,height);
+  }
+  ctx.clip();
+  ctx.drawImage(layer,left,top,layer.width*sx,layer.height*sy);
+  if (model.graphic===5 && model.hair!=null) {
+    // Snap the last partial pixel row of the portrait to a solid neck row.
+    const w = 50;
+    ctx.drawImage(layer,(cx-w-left)/sx,Math.floor((sourceNeck-top-2)/sy),
+      2*w/sx,1,cx-w,sourceNeck-1,2*w,1);
+  }
+  paintFrames(ctx,head,model);
   ctx.restore();
+  if (!model.hasTop && model.graphic!==5) blendNeck(ctx,head,outNeck,model.hair!=null);
   return canvas;
 }
 
@@ -94,12 +139,12 @@ function portraitLayer(model, image, hair, cut, base = image) {
   const neck = hair ? y + d * [3.66,3.58,3.38,2.94,3.46,2.76][graphic] : cut[1]/size;
   const width = hair ? d * (gender ? 1.98 : 2.18) : cut[3]/size;
   const stretch = [1,1.07,1.12,.94][face] ?? 1;
-  const [cx, baseNeck] = model.body ? fittingCuts[row][1] : cut;
-  const join = model.body === 7 ? garmentAnchors[row][3] : baseNeck;
+  const {cx, sourceNeck:join, outNeck, headHeight} = figureLandmarks(model);
+  const headScale = headHeight/(cut[1]-cut[2]);
   // Preserve native coordinates for colour and glasses. Fit replacement
   // hairstyles to the original pupil spacing and the existing neck.
-  const ratio = hair ? Math.min(ad * image.width / 252 / d, (join-8)/neck,
-    (cut[1]-cut[2]+30)/neck) : Math.min(1,(join-5)/(cut[1]-cut[2])) * size;
+  let ratio = hair ? Math.min(ad * image.width / 252 / d, (outNeck-8)/headScale/neck,
+    (cut[1]-cut[2]+30)/neck) : size;
   const layer = document.createElement("canvas");
   layer.width = source.width;
   layer.height = Math.ceil((hair ? 252 : neck)*size);
@@ -143,6 +188,8 @@ function portraitLayer(model, image, hair, cut, base = image) {
     c.drawImage(features,0,0);
   }
 
+  // The collar must fit the same way regardless of the chosen hair tint.
+  const neckRow = c.getImageData(0,Math.floor(neck*size)-2,layer.width,1).data;
   // Keep facial features and garment whites out of the hair tint.
   const palette = [[32,29,36],[232,189,106],[121,72,48],[69,43,38],
     [176,117,76],[199,124,54],[122,108,105],[204,191,161]];
@@ -151,6 +198,17 @@ function portraitLayer(model, image, hair, cut, base = image) {
   if (hair || tint) {
     const pixels = c.getImageData(0,0,layer.width,layer.height);
     const buf = pixels.data;
+    if (hair) {
+      // Pupil spacing alone makes short styles shrink and thick styles
+      // grow. Keep a little extra volume for updos without moving the chin.
+      const crown = buf.findIndex((value,i) => i%4===1 && value<160);
+      if (crown>=0) {
+        const height = neck-Math.floor(crown/(4*layer.width))/size;
+        const target = (cut[1]-cut[2])/height;
+        const volume = model.hair===8 ? 1.08 : 1.035;
+        ratio = Math.min(target*volume,Math.max(target*.975,ratio));
+      }
+    }
     // Thin outlines of the original white shirt aren't strands of hair.
     const original = long ? buf.slice() : null;
     const stride = 4*layer.width;
@@ -226,7 +284,6 @@ function portraitLayer(model, image, hair, cut, base = image) {
   // Measure both sides at the cut, before fitting the collar. A bun, bob or
   // ponytail can leave the neck a few pixels off the portrait centre.
   const middle = hair ? x*size : cut[0];
-  const neckRow = c.getImageData(0,Math.floor(neck*size)-2,layer.width,1).data;
   const centre = Math.round(middle);
   // The bottom row in a flat portrait can still contain the black chin stroke.
   const tone = flat && neckRow[centre*4]<160 ? [255,226,202]
@@ -247,7 +304,7 @@ function portraitLayer(model, image, hair, cut, base = image) {
   };
   const sx = ratio*stretch/size, sy = ratio/size;
   const left = cx-middle*sx, top = join-neck*size*sy;
-  return {layer, base, cx, join, tone, neckLeft:edge(-1), neckRight:edge(1),
+  return {layer, base, cx, join, tone, long, neckLeft:edge(-1)*headScale, neckRight:edge(1)*headScale,
     eyeX:left+x*size*sx, eyeY:top+y*size*sy, eyeGap:d*ratio*stretch,
     left, top, sx, sy};
 }
@@ -293,67 +350,120 @@ function paintFrames(ctx, head, model) {
 
 // The hairstyle tiles end in a short piece of neck. Blend that edge into
 // the original collar without carrying the tile's white shirt across it.
-function drawPortrait(ctx, head, model) {
-  const {layer, base, cx, join, left, top, sx, sy} = head;
-  ctx.drawImage(layer,left,top,layer.width*sx,layer.height*sy);
-  if (!model.hasTop && (model.hair !== null || model.face || model.body)) {
-    const bold = model.graphic === 3 || model.graphic === 5;
-    const length = bold ? 6 : 14;
-    const radius = Math.ceil(Math.max(-head.neckLeft,head.neckRight))+6;
-    ctx.save();
-    if (model.hair !== null && model.hair !== 0) ctx.globalCompositeOperation = "darken";
-    for (let i=0; i<length; i++) {
-      ctx.globalAlpha = (1-i/length)**2;
-      ctx.drawImage(base,cx-radius,join,2*radius,1,cx-radius,join-1-i,2*radius,1);
+// Ease the difference between portrait and torso widths across the neck.
+// Move each side independently, preserving the chin, collar and hanging hair.
+function blendNeck(ctx, head, y, replacement) {
+  const {cx,neckLeft,neckRight} = head;
+  const radius = 64, above = 12, below = 8;
+  const patch = ctx.getImageData(cx-radius,y-above,radius*2,above+below);
+  const src = patch.data.slice();
+  for (const side of [-1,1]) {
+    const offset = (x,row) => 4*((row+above)*patch.width+radius+side*x);
+    const edge = row => {
+      for (let x=10; x<46; x++) {
+        const i = offset(x,row);
+        if (src[i]<140 || src[i]-src[i+2]<13) return x;
+      }
+      return 46;
+    };
+    const upper = Math.round(side<0 ? -neckLeft : neckRight), lower = edge(1);
+    if (Math.min(upper,lower)<15 || Math.max(upper,lower)>42 || upper===lower) continue;
+    const delta = Math.max(-13,Math.min(13,upper-lower));
+    for (let row=-above; row<below; row++) {
+      const shift = delta * (row<0 ? (1+row/above)*.6 : (row/below-1)*.4);
+      for (let x=1; x<radius-1; x++) {
+        const u = x + shift*Math.min(1,x/18,(radius-1-x)/18);
+        const j = offset(Math.floor(u),row), i = offset(x,row);
+        for (let k=0;k<3;k++) {
+          patch.data[i+k] = src[j+k]+(src[j+k+side*4]-src[j+k])*(u%1);
+        }
+      }
     }
-    ctx.restore();
   }
-  paintFrames(ctx,head,model);
+  // Feather the centre of the replacement neck into the stock skin tone.
+  if (replacement) {
+    const span = Math.min(32,Math.round(Math.min(-neckLeft,neckRight)));
+    for (let x=-span; x<=span; x++) {
+      const i = 4*((above-6)*patch.width+radius+x);
+      const fade = Math.min(1,(span-Math.abs(x))/6);
+      for (let r=1;r<=6;r++) for (let k=0;k<3;k++) {
+        const a = i+k, b = a+7*patch.width*4, j = a+r*patch.width*4;
+        patch.data[j] += (patch.data[a]+(patch.data[b]-patch.data[a])*r/7-patch.data[j])*fade;
+      }
+    }
+  }
+  ctx.putImageData(patch,cx-radius,y-above);
 }
 
-// Keep the hands in front of a replacement skirt or trousers. Follow the
-// skin on each scanline so the white gaps between arm and hip stay clear.
-function drawStockHands(ctx, base, cx, waist, half, graphic) {
+// Separate the hands from the original trousers only when one garment changes.
+// Skin locates the full hand span, including pale highlights and interior ink.
+// Below the fingertips the original trouser contour is unobstructed.
+function drawStockHips(ctx, base, cx, waist, half, graphic, keepHands) {
   const strip = document.createElement("canvas");
   strip.width = base.width;
-  strip.height = 150;
+  strip.height = 184;
   const c = strip.getContext("2d");
   c.drawImage(base,0,-waist);
   const pixels = c.getImageData(0,0,strip.width,strip.height);
   const buf = pixels.data;
   const bold = graphic === 3 || graphic === 5;
+  const margin = bold ? 10 : 4;
+  const start = Math.floor(half*.65);
+  const limit = Math.min(cx,strip.width-cx)-1;
   for (const side of [-1,1]) {
-    let lastStart, lastEnd, lastY = -20;
+    const index = (x,y) => 4*(y*strip.width+cx+side*x);
+    let last = -1, inner, outer;
     for (let y=0; y<strip.height; y++) {
-      let start = Infinity, end = 0;
-      for (let x=Math.round(half*.7); x<cx-20; x++) {
-        const i = 4*(y*strip.width+cx+side*x);
-        if (buf[i]>135 && buf[i]-buf[i+2]>34 && buf[i]-buf[i+1]>14) {
-          start = Math.min(start,x);
-          end = x;
+      let left = limit, right = 0;
+      for (let x=start; x<limit; x++) {
+        const i = index(x,y);
+        if (buf[i]>135 && buf[i]-buf[i+2]>20 && buf[i]-buf[i+1]>8) {
+          left = Math.min(left,x);
+          right = x;
         }
       }
-      if (end) {
-        lastStart=start;
-        lastEnd=end;
-        lastY=y;
-      } else if (bold && y-lastY<=9) {
-        start=lastStart;
-        end=lastEnd;
+      if (right) {
+        inner = left;
+        outer = right;
+        last = y;
       }
-      const margin = bold ? 10 : 5;
-      for (let x=0; x<strip.width; x++) {
-        const col = cx+side*x;
-        if (col<0 || col>=strip.width) break;
-        const i = 4*(y*strip.width+col);
-        const skin = buf[i]-buf[i+2]>30 && buf[i]-buf[i+1]>12;
-        const stroke = buf[i+1] < (graphic===2 ? 185 : 155);
-        if ((!skin && !stroke) || x<start-margin || x>end+margin) buf[i+3]=0;
+      if (!keepHands) continue;
+      for (let x=0; x<(side===1 ? strip.width-cx : cx+1); x++) {
+        const i = index(x,y);
+        const inHand = right && x>=inner && x<=outer;
+        const ink = buf[i+1]<225 && buf[i]+5>=buf[i+2];
+        const outline = last>=0 && y-last<=margin && x>=inner-(bold ? margin : 3) &&
+          x<=outer+margin && ink;
+        if (!inHand && !outline) buf[i+3]=0;
+      }
+    }
+    if (keepHands || last<0) continue;
+    // Carry a clean strip of the leg edge up behind the new sleeves. Blend
+    // only the outside of the hip, keeping the original centre seam and folds.
+    const stop = Math.min(strip.height-1,last+margin+3);
+    let edge = limit;
+    while (edge>start && buf[index(edge,stop)+1]>238) edge--;
+    const hip = Math.max(edge, Math.min(half,edge+16));
+    for (let y=0; y<stop; y++) {
+      const t = 1-y/stop;
+      const boundary = edge + (hip-edge)*t*t;
+      const band = Math.min(32,Math.ceil(edge*.46));
+      for (let x=Math.floor(boundary-band); x<limit; x++) {
+        const i = index(x,y);
+        const u = Math.min(limit,x+edge-boundary);
+        const sample = index(Math.floor(u),stop);
+        const mix = Math.min(1,Math.max(0,2*(1+(x-boundary)/band)));
+        for (let k=0; k<3; k++) {
+          const a = buf[sample+k], b = buf[sample+k+side*4];
+          const color = graphic===5 ? a : a+(b-a)*(u%1);
+          buf[i+k] += (color-buf[i+k])*mix;
+        }
       }
     }
   }
   c.putImageData(pixels,0,0);
   ctx.drawImage(strip,0,waist);
+  return waist+strip.height;
 }
 
 // The fitting room uses a single set of coordinates for the garment layers.
@@ -361,7 +471,7 @@ function drawStockHands(ctx, base, cx, waist, half, graphic) {
 function drawLook(canvas, model, focus, head) {
   const { graphic, gender, body, top, bottom, shoes, topColor, bottomColor, shoesColor } = model;
   const pixel = graphic === 5, flat = graphic === 3;
-  const target = canvas.getContext("2d");
+  const target = canvas.getContext("2d",{willReadFrequently:!focus});
   const areas = {
     top: top === 4 ? [36, 140, 230, 253] : [35, 138, 230, 175],
     bottom: bottom === 6 ? [54, 155, 192, 216] : [57, 252, 186, 184],
@@ -749,7 +859,9 @@ function drawLook(canvas, model, focus, head) {
     scale = half/50;
     const torsoLength = (waist+7-join)/132;
     const belt = waist - Math.round(19*torsoLength);
-    const legLength = (ankle-belt)/154;
+    // Tall tiles have a lower trouser cuff than their shoe fitting anchor.
+    const shoeStart = ankle + (body===7 ? 10 : 2);
+    const legLength = ((hasShoes ? ankle : shoeStart+4)-belt)/154;
     // Keep fingertips near the original upper thigh, independent of leg length.
     reach = ((waist+96-join)/torsoLength-20)/155;
     const place = (y, anchor, length, draw) => {
@@ -767,15 +879,15 @@ function drawLook(canvas, model, focus, head) {
     };
     // Keep untouched rows pixel-identical. The original hands reach below
     // the shirt, so split those rows only if one garment is being replaced.
-    const stock = (from, to, x = 0, width = base.width) => {
+    const stock = (from, to) => {
       if (to <= from) return;
-      target.drawImage(base,x,from,width,to-from,x,from,width,to-from);
+      target.drawImage(base,0,from,base.width,to-from,0,from,base.width,to-from);
     };
     if (!hasTop && !hasBottom && !hasShoes) {
       stock(join,base.height);
     } else {
       const drawShoes = () => place(ankle,418,(878-ankle)/42,footwear);
-      if (!hasShoes) stock(ankle,base.height);
+      if (!hasShoes) stock(hasBottom || dress ? shoeStart : ankle,base.height);
       else if (shoes !== 4) drawShoes();
       if (hasBottom || dress) {
         place(belt,265,legLength,() => {
@@ -783,24 +895,22 @@ function drawLook(canvas, model, focus, head) {
           if (hasBottom) lower();
         });
       } else if (hasTop) {
-        const handsEnd = waist+150;
-        stock(waist,handsEnd,cx-half,half*2);
-        stock(handsEnd,ankle);
+        const end = drawStockHips(target,base,cx,waist,half,graphic,false);
+        stock(end,ankle);
       }
       if (hasTop) {
         if (dress) skirtY = 152+(waist+(ankle-waist)*.46-join)/torsoLength;
         place(join,152,torsoLength,upper);
       } else if (hasBottom) {
         stock(join,waist);
-        drawStockHands(target,base,cx,waist,half,graphic);
+        drawStockHips(target,base,cx,waist,half,graphic,true);
       } else {
         stock(join,ankle);
       }
       if (bottom === 6 && !dress) place(join,152,torsoLength,bib);
       if (hasShoes && shoes === 4) drawShoes();
     }
-    drawPortrait(target,head,model);
-    fitProportions(canvas,model);
+    fitProportions(canvas,model,head);
   }
   function paperGrain() {
     // A fine, deterministic paper grain keeps the clothing close to the painted face.

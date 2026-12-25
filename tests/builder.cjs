@@ -48,22 +48,20 @@ async function checkOriginalArtwork(page) {
         raw.width = source.width;
         raw.height = source.height;
         raw.getContext("2d", {willReadFrequently:true}).drawImage(source,0,0);
-        const {waist, ankle, legTrim, armTrim} = figureLandmarks(identity);
-        // The head and torso must not be resized. Shoes move up as a unit.
-        const upper = pixels(original,0,waist);
-        const shoes = pixels(original,ankle-legTrim,source.height-legTrim);
-        if (pixels(raw,0,waist).some((v,i) => v !== upper[i]) ||
-            pixels(raw,ankle,source.height).some((v,i) => v !== shoes[i])) {
-          failures.push({ ...identity, error:"Head, torso or footwear changed" });
+        const {outNeck, outCrown, outWaist, outHand, ankle, outAnkle, sole} = figureLandmarks(identity);
+        const expectedHeight = [3.4,3.4,3.32,3.32,3.45,3.45,3.18,3,3.3,3.3,3.35,3.25][row];
+        const legRatio = (outAnkle-outWaist)/(outWaist-outNeck);
+        if (Math.abs((sole-outCrown)/(outNeck-outCrown)-expectedHeight) > .005 ||
+            legRatio<1 || legRatio>1.5 || outHand-outWaist>81 || sole>=source.height) {
+          failures.push({ ...identity, error:"Unexpected body proportions", legRatio });
         }
-        if (graphic === 4 && Math.abs((878-crown-legTrim)/(neck-crown)-3.3) > .005) {
-          failures.push({ ...identity, error:"Watercolour height" });
+        // Moving the shoe band must preserve the original size and colours.
+        const shoeHeight = Math.min(source.height-ankle,source.height-outAnkle);
+        const shoes = pixels(original,outAnkle,outAnkle+shoeHeight);
+        if (pixels(raw,ankle,ankle+shoeHeight).some((v,i) => v !== shoes[i])) {
+          failures.push({ ...identity, error:"Footwear changed" });
         }
         if (age === 1 && gender === 1 && (graphic === 1 || graphic === 4)) {
-          if ((graphic === 1 && Math.abs(legTrim/(ankle-waist)-.15) > .002) ||
-              Math.abs(armTrim/(waist+96-neck)-.05) > .002) {
-            failures.push({ ...identity, error:"Unexpected limb length" });
-          }
           const pixelsRaw = raw.getContext("2d").getImageData(0,0,raw.width,neck).data;
           for (const haircolor of [1,7]) {
             const {layer, eyeX, eyeY, eyeGap} = await fittedHead(outfitModel({...identity, haircolor}));
@@ -94,15 +92,61 @@ async function checkOriginalArtwork(page) {
             failures.push({ ...identity, options, start, end });
           }
         };
-        await check({haircolor:1}, neck);
+        await check({haircolor:1}, outNeck);
         if (age === 1) {
           await check({glasses:0}, 0);
-          await check({glasses:1}, neck);
+          await check({glasses:1}, outNeck);
           await check({hair:3, haircolor:1}, 600);
-          await check({top:0, topColor:6}, (graphic === 4 ? ankle-25 : 700)-legTrim);
-          await check({bottom:1}, 0, neck + 80);
-          await check({shoes:2}, 0, 750-legTrim);
+          await check({top:0, topColor:6}, outAnkle-55);
+          await check({bottom:1}, 0, outWaist-30);
+          await check({shoes:2}, 0, outAnkle-25);
         }
+      }
+    }
+    return failures;
+  });
+  assert.deepEqual(failures, []);
+}
+
+async function checkFittingSeams(page) {
+  const failures = await page.evaluate(async () => {
+    const failures = [];
+    const render = async options => {
+      const model = outfitModel({ age:1, ...options });
+      const canvas = await outfitPreview(model).ready;
+      const data = canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data;
+      const {cx,outWaist,outNeck} = figureLandmarks(model);
+      return {
+        waist:outWaist, neck:outNeck,
+        channel:(dx,y,k=0) => data[4*(y*canvas.width+cx+dx)+k]
+      };
+    };
+    // Check the composite, including the jaw that used to survive on the body tile.
+    for (let body=1; body<=7; body++) {
+      const {channel,neck} = await render({graphic:3,gender:0,age:6,body,hair:0});
+      for (let y=neck; y<neck+5; y++) {
+        if (channel(0,y)<150) failures.push({body,y,error:"Second jaw"});
+      }
+    }
+    const skirt = await render({graphic:2,gender:1,body:7,bottom:1,bottomColor:6});
+    const hoodie = await render({graphic:1,gender:1,body:1,top:0,topColor:6});
+    for (const side of [-1,1]) {
+      for (let y=skirt.waist+2; y<skirt.waist+78; y++) {
+        let outline = false;
+        for (let x=96; x<118; x++) {
+          if (skirt.channel(side*x,y,1)<155 && skirt.channel(side*x,y)>skirt.channel(side*x,y,2))
+            outline = true;
+        }
+        const wrist = side*94;
+        if (!outline || skirt.channel(wrist,y)<skirt.channel(wrist,y,2))
+          failures.push({side,y,error:"Broken wrist or sleeve"});
+      }
+      let last;
+      for (let y=hoodie.waist+94; y<hoodie.waist+166; y++) {
+        let edge = 96;
+        while (edge && hoodie.channel(side*edge,y,1)>242) edge--;
+        if (!edge || Math.abs(edge-last)>3) failures.push({side,y,edge,last,error:"Trouser step"});
+        last = edge;
       }
     }
     return failures;
@@ -181,6 +225,7 @@ async function main() {
     await page.goto("http://localhost/");
     await checkPortraits(page);
     await checkOriginalArtwork(page);
+    await checkFittingSeams(page);
     await checkBuilder(page);
     await page.addInitScript(() => {
       Object.defineProperty(window, "localStorage", {

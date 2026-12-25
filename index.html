@@ -1404,7 +1404,7 @@
     </main>
   </div>
 
-  <script src="wardrobe.js?v=figure-7"></script>
+  <script src="wardrobe.js?v=figure-8"></script>
   <script>
     const transparentEn = "Export a PNG with a fully transparent background (alpha channel). Keep the character, clothing and props opaque, including white details. Leave clear margins around the silhouette. Do not draw a backdrop, checkerboard, floor or cast shadow.";
     const transparentKo = "투명 배경 PNG로 출력하세요. 배경은 알파값 0으로 비우고 캐릭터와 의상, 소품의 흰색 부분도 불투명하게 유지하세요. 윤곽 주위에 투명 여백을 두고 배경 무늬, 체크무늬, 바닥과 바닥 그림자는 그리지 마세요.";
@@ -2276,17 +2276,15 @@
       const match = /^assets\/options\/(people|body)\/(\d+)-([mf])-(\d+)\.webp$/.exec(path);
       if (!match) return null;
       const [, group, style, sex, option] = match;
-      const model = {graphic:Number(style), gender:Number(sex==="f"),
+      const model = {graphic:Number(style), gender:Number(sex==="f"), hair:null, haircolor:null, glasses:null, face:null,
         age:group==="people" ? Number(option) : 1, body:group==="body" ? Number(option) : 0};
       const canvas = document.createElement("canvas");
       canvas.className = "option-image";
       canvas.setAttribute("role","img");
       canvas.setAttribute("aria-label",alt);
-      canvas.ready = loadImage(path).then(image => {
-        canvas.width = image.width;
-        canvas.height = image.height;
-        canvas.getContext("2d").drawImage(image,0,0);
-        return fitProportions(canvas,model);
+      canvas.ready = fittedHead(model).then(head => {
+        drawLook(canvas,model,"",head);
+        return canvas;
       }).catch(() => {
         canvas.replaceWith(rawOptionImage(path,alt));
         return null;
