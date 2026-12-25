@@ -40,7 +40,7 @@ async function checkOriginalArtwork(page) {
     };
     for (const [row, cuts] of fittingCuts.entries()) {
       const graphic = Math.floor(row/2), gender = row%2;
-      for (const [age, [,neck]] of cuts.entries()) {
+      for (const [age, [,neck,crown]] of cuts.entries()) {
         const identity = { graphic, gender, age };
         const source = await loadImage(personPath(identity));
         const original = await optionImage(personPath(identity)).ready;
@@ -56,11 +56,32 @@ async function checkOriginalArtwork(page) {
             pixels(raw,ankle,source.height).some((v,i) => v !== shoes[i])) {
           failures.push({ ...identity, error:"Head, torso or footwear changed" });
         }
+        if (graphic === 4 && Math.abs((878-crown-legTrim)/(neck-crown)-3.3) > .005) {
+          failures.push({ ...identity, error:"Watercolour height" });
+        }
         if (age === 1 && gender === 1 && (graphic === 1 || graphic === 4)) {
-          const fraction = graphic === 1 ? .15 : .20;
-          if (Math.abs(legTrim/(ankle-waist)-fraction) > .002 ||
+          if ((graphic === 1 && Math.abs(legTrim/(ankle-waist)-.15) > .002) ||
               Math.abs(armTrim/(waist+96-neck)-.05) > .002) {
             failures.push({ ...identity, error:"Unexpected limb length" });
+          }
+          const pixelsRaw = raw.getContext("2d").getImageData(0,0,raw.width,neck).data;
+          for (const haircolor of [1,7]) {
+            const {layer, eyeX, eyeY, eyeGap} = await fittedHead(outfitModel({...identity, haircolor}));
+            const data = layer.getContext("2d").getImageData(0,0,layer.width,neck).data;
+            let darkHair = 0;
+            for (let y=crown; y<neck; y++) {
+              for (let x=0; x<layer.width; x++) {
+                const i = (y*layer.width+x)*4;
+                const dx = Math.abs(x-eyeX)/eyeGap, dy = (y-eyeY)/eyeGap;
+                // Sample the crown and the shaded locks behind both ears.
+                if ((dy < -2.65 || (dx>1.5 && dy>1.5)) && data[i]<85) darkHair++;
+                if (Math.abs(dx-1)<.25 && Math.abs(dy)<.25 && data[i]!==pixelsRaw[i]) {
+                  failures.push({ ...identity, haircolor, error:"Eye recoloured" });
+                  return failures;
+                }
+              }
+            }
+            if (darkHair) failures.push({ ...identity, haircolor, darkHair });
           }
         }
         const check = async (options, start, end = source.height) => {
@@ -78,7 +99,7 @@ async function checkOriginalArtwork(page) {
           await check({glasses:0}, 0);
           await check({glasses:1}, neck);
           await check({hair:3, haircolor:1}, 600);
-          await check({top:0, topColor:6}, 700-legTrim);
+          await check({top:0, topColor:6}, (graphic === 4 ? ankle-25 : 700)-legTrim);
           await check({bottom:1}, 0, neck + 80);
           await check({shoes:2}, 0, 750-legTrim);
         }

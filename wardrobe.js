@@ -49,12 +49,14 @@ function figureLandmarks({graphic, gender, age, body}) {
   const waist = hem + (youth ? 13 : body === 2 ? 32 : 0);
   const ankle = cuff + (youth ? 2 : body === 7 ? -9 : 0);
   const [,neck,crown] = fittingCuts[row][body ? 1 : age];
-  // Keep naturally compact figures near 3.3 heads. Never change the face
-  // or torso to force a particular ratio on a more realistic illustration.
+  // Watercolour uses the full 3.3-head correction. Other styles keep their
+  // original per-style limits, with the face, torso and shoes left intact.
   const excess = Math.max(0,878-crown-3.3*(neck-crown));
-  const reduction = [.18,.15,.20,.15,.20,.15][graphic];
+  const reduction = [.18,.15,.20,.15,1,.15][graphic];
   const legTrim = Math.round(Math.min(excess,(ankle-waist)*reduction));
-  const armTrim = Math.round((waist+96-neck)*.05);
+  // On shorter builds keep the hands above the knee, leaving room for
+  // cuffs and lower legs instead of compressing them into the shoes.
+  const armTrim = Math.round(Math.max((waist+96-neck)*.05,96-(ankle-waist-legTrim)*.43));
   return {waist, ankle, youth, legTrim, armTrim};
 }
 
@@ -161,6 +163,9 @@ function portraitLayer(model, image, hair, cut, base = image) {
     };
     const clamp = n => Math.max(0,Math.min(1,n));
     const grey = !hair && age >= 4;
+    // Dark roots and the hair behind the ears are part of the hair mass in
+    // shaded styles. Keep the ink outlines in flat cartoons and pixel art.
+    const blonde = (haircolor === 1 || haircolor === 7) && !compact;
     const shadeBase = grey ? [100,157,227][age-4] : [47,44,54,62,82,61][graphic];
     for (let row=0;row<layer.height;row++) {
       const v = (row/size-y)/d;
@@ -179,23 +184,36 @@ function portraitLayer(model, image, hair, cut, base = image) {
         }
         if (!tint) continue;
         if (flat && v>-.58 && v<1.78 && u<1.57) continue;
-        const skin = v > -2.6 && u < 2.7 && buf[j]-buf[j+2]>(grey ? 26 : 34) && buf[j]>160;
-        if (skin) continue;
-        let mix = clamp((196-l)/64) * clamp((l-8)/28);
-        if (graphic === 4) mix=clamp((230-l)/65)*clamp((l-8)/28);
-        if (flat || pixel) mix=clamp((160-l)/48)*clamp((l-14)/27);
-        if (grey) mix = clamp((253-l)/7) * clamp((l-12)/32);
+        // Pale brown brushstrokes at the parting can be as warm as skin.
+        // Feather the forehead protection so they do not leave a hard stripe.
+        const warm = buf[j]-buf[j+2]>(grey ? 26 : 34);
+        let skin = warm && v > -2.6 && u < 2.7 && buf[j]>160 ? 1 : 0;
+        if (blonde && graphic === 4 && warm) {
+          const forehead = clamp((-v-.55)/.8);
+          skin = clamp((buf[j]-160-42*forehead)/22) * clamp((v+2.9)*2) * clamp((2.9-u)*2);
+        }
+        if (skin === 1) continue;
+        const highlights = grey ? clamp((253-l)/7) : compact ? clamp((160-l)/48)
+          : graphic === 4 ? clamp((230-l)/65) : clamp((196-l)/64);
+        const shadows = blonde ? 1 : grey ? clamp((l-12)/32)
+          : compact ? clamp((l-14)/27) : clamp((l-8)/28);
+        let mix = highlights * shadows * (1-skin);
         if (!mix) continue;
         if (!flat) {
           // Feather around each eye and the mouth so bangs and side locks
           // can take the tint all the way to the edge of the face.
-          const eye = ((u-1)/.64)**2 + ((v+.22)/(!hair && graphic<2 ? 1.24 : .95))**2;
+          const brow = !hair && (graphic<2 || (blonde && graphic===4)) ? 1.24 : .95;
+          const eye = ((u-1)/.64)**2 + ((v+.22)/brow)**2;
           const lowerFace = (u/1.4)**2 + ((v-.94)/1.45)**2;
           mix *= clamp((Math.min(eye, lowerFace)-.75)/.85);
         }
         // The 40s artwork has both dark and silver strands. Match their
         // tones by brightness, without introducing a seam at the parting.
-        const light = (l-shadeBase) / (grey ? (age===4 ? 360 : 155) : 105);
+        let light = (l-shadeBase) / (grey ? (age===4 ? 360 : 155) : 105);
+        if (blonde) {
+          // Keep texture in dark hair and avoid clipping golden highlights.
+          light = light < 0 ? Math.max(-.55,light*.90) : Math.min(.93,light*.85);
+        }
         for (let channel=0;channel<3;channel++) {
           const base = tint[channel];
           const value = base + light*(light<0 ? base : 255-base);
