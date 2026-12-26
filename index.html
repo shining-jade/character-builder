@@ -1420,7 +1420,7 @@
     </main>
   </div>
 
-  <script src="wardrobe.js?v=figure-18"></script>
+  <script src="wardrobe.js?v=figure-19"></script>
   <script>
     const transparentEn = "Export a PNG with a fully transparent background (alpha channel). Keep the character, clothing and props opaque, including white details. Leave clear margins around the silhouette. Do not draw a backdrop, checkerboard, floor or cast shadow.";
     const transparentKo = "투명 배경 PNG로 출력하세요. 배경은 알파값 0으로 비우고 캐릭터와 의상, 소품의 흰색 부분도 불투명하게 유지하세요. 윤곽 주위에 투명 여백을 두고 배경 무늬, 체크무늬, 바닥과 바닥 그림자는 그리지 마세요.";
@@ -1470,7 +1470,11 @@
           ["플랫 카툰", "flat cartoon style, bold clean outline, bright colors", "graphic_flat.png", "굵은 외곽선과 밝은 색의 플랫 카툰"],
           ["손그림 수채화", "hand-drawn watercolor illustration, soft pencil lines", "graphic_water.png", "연필선과 수채 질감이 있는 손그림"],
           ["픽셀아트", "8-bit pixel art character, retro game sprite", "graphic_pixel.png", "레트로 게임 스프라이트처럼 보이는 픽셀아트"],
-          ["뜨개 인형", "handmade amigurumi crochet doll, interlocking cotton yarn stitches on the face, clothing and shoes, yarn hair, dark safety eyes and embroidered smile", "graphic_yarn.png", "머리부터 신발까지 실의 짜임이 보이는 손뜨개 인형"]
+          ["뜨개 인형", "handmade amigurumi crochet doll, interlocking cotton yarn stitches on the face, clothing and shoes, yarn hair, dark safety eyes and embroidered smile", "graphic_yarn.png", "머리부터 신발까지 실의 짜임이 보이는 손뜨개 인형"],
+          ["클레이 아트", "hand-sculpted clay character, matte plasticine with rounded edges, rolled clay hair, tiny tool marks and softly molded clothing", "graphic_clay.png", "점토로 빚은 둥근 얼굴과 옷의 부드러운 입체감"],
+          ["색연필 일러스트", "traditional colored pencil illustration, layered hatched pencil strokes, warm brown contours and visible paper grain on skin and fabric", "graphic_pencil.png", "색연필을 겹쳐 칠한 섬세한 선과 따뜻한 색감"],
+          ["일본 애니메이션", "original Japanese 2D anime character, expressive eyes, tapered ink lines, crisp two-tone cel shading and graphic hair highlights", "graphic_anime.png", "또렷한 눈매와 가는 윤곽선, 선명한 셀 채색"],
+          ["그림책 일러스트", "hand-painted picture book character, rosy cheeks, dot eyes, soft-edged gouache shapes, dry brush texture and simple playful details", "graphic_story.png", "둥근 볼과 소박한 표정, 붓 자국이 살아 있는 그림책 그림"]
         ]
       },
       {
@@ -1813,7 +1817,7 @@
 
     const stateKey = "gameStyleCharacterBuilderStateV9";
     // Keep source artwork IDs stable when a choice is replaced in the menu.
-    const graphicIds = [0,6,2,3,4,5,7];
+    const graphicIds = [0,6,2,3,4,5,7,8,9,10,11];
     const currentGraphic = () => graphicIds[state.selections.graphic] ?? previewStyle;
     const resultWidthKey = "gameStyleCharacterBuilderResultWidth";
     const localAppUrl = "http://localhost:8787/index.html";
@@ -2298,8 +2302,8 @@
     // the unscaled source files so the same adjustment is applied only once.
     function figureExample(path, alt = "") {
       // Craft thumbnails share the same live layers as the full preview.
-      const craft = /^assets\/options\/(people|body|face|hair|haircolor|glasses)\/([67])-([mf])-(\d+)\.webp$/.exec(path);
-      if (craft) {
+      const craft = /^assets\/options\/(people|body|face|hair|haircolor|glasses)\/(\d+)-([mf])-(\d+)\.webp$/.exec(path);
+      if (craft && isCraft(Number(craft[2]))) {
         const [,group,id,sex,index]=craft;
         const key=group==="people" ? "age" : group;
         const model=outfitModel({...defaultSelections,graphic:+id,gender:+(sex==="f"),[key]:+index});

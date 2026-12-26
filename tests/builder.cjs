@@ -433,7 +433,8 @@ async function checkStyleProportions(page) {
   await page.click("#resetAll");
   const result = await page.evaluate(async () => {
     const errors = [];
-    const ratios = [4,3.9,3.8,3.5,3.7,3.5,3.8];
+    const ratios = [4,3.9,3.8,3.5,3.7,3.5,3.8,3.9,4.2,4.2,3.9];
+    const additions = ["클레이 아트","색연필 일러스트","일본 애니메이션","그림책 일러스트"];
     if (getCategory("graphic").options.length!==ratios.length) errors.push("graphic count");
     const choices = {gender:1, age:2, hair:3, glasses:1, top:9, topColor:4, bottom:4, bottomColor:10};
     Object.assign(state.selections,choices);
@@ -446,6 +447,10 @@ async function checkStyleProportions(page) {
       if (card.textContent.trim()!==getCategory("graphic").options[graphic][0] ||
           /등신|heads tall/i.test(mainPrompt.value+koreanPrompt.value)) errors.push([graphic,"ratio label"]);
       if (figureProfiles[currentGraphic()].ratio!==ratio) errors.push([graphic,"preview ratio"]);
+      if (graphic>=7 && (!koreanPrompt.value.includes(additions[graphic-7]) ||
+          !mainPrompt.value.includes(getCategory("graphic").options[graphic][1]) ||
+          !mainPrompt.value.includes(transparentEn) || !koreanPrompt.value.includes(transparentKo)))
+        errors.push([graphic,"style prompt"]);
       if (before!==await picture(mainPreview.querySelector("canvas")) ||
           before!==await picture(document.querySelector("#mobileCharacter canvas")))
         errors.push([graphic,"preview mismatch"]);
@@ -474,7 +479,7 @@ async function checkCraftStyles(page) {
     }
     localStorage.removeItem(v8);
     if(original) localStorage.setItem(stateKey,original);
-    for (const graphic of [1,6]) for (const gender of [0,1]) {
+    for (const graphic of [1,6,7,8,9,10]) for (const gender of [0,1]) {
       state.selections={...defaultSelections,graphic,gender};
       saveState();
       if(loadState().selections.graphic!==graphic) errors.push(["reload",graphic]);
@@ -514,9 +519,9 @@ async function checkStyleChoices(page) {
     await page.locator("#thumbGrid button").nth(gender+1).click();
     await page.click('[data-category-key="graphic"]');
     const choices=page.locator("#thumbGrid button");
-    // Only the reset button and the seven styles belong in this list.
-    assert.equal(await choices.count(),8);
-    for (let i=0;i<7;i++) {
+    // Only the reset button and the eleven styles belong in this list.
+    assert.equal(await choices.count(),12);
+    for (let i=0;i<11;i++) {
       const card=choices.nth(i+1);
       const sample=await card.locator("canvas").evaluate(async c=>(await c.ready).toDataURL());
       await card.click();
