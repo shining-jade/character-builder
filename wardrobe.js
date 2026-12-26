@@ -3,7 +3,7 @@ const fittingCuts = [
   [[256,264,94,51],[255,246,68,52],[255,244,68,57],[255,240,68,56],[256,246,68,52],[255,246,68,53],[255,245,68,51]],
   [[256,295,94,42],[256,275,68,42],[257,275,68,43],[257,275,68,46],[256,275,68,44],[256,275,68,44],[257,273,68,43]],
   [[255,267,94,43],[255,248,68,45],[253,249,68,54],[254,249,68,53],[254,249,68,47],[254,243,68,45],[253,247,68,46]],
-  [[258,317,94,57],[259,298,68,56],[258,299,68,59],[257,300,68,60],[258,298,68,58],[258,298,68,56],[258,298,68,56]],
+  [[258,317,94,57],[259,298,68,56],[258,299,68,59],[257,300,68,60],[258,298,68,58],[258,298,68,56],[258,298,61,56]],
   [[256,259,94,43],[256,239,68,45],[255,242,68,53],[255,240,68,50],[256,239,68,45],[256,239,68,45],[255,239,68,44]],
   [[259,289,94,45],[260,270,68,47],[259,272,68,47],[259,270,68,46],[259,270,68,46],[258,269,68,46],[258,270,68,46]],
   [[258,345,94,52],[258,323,68,52],[258,328,68,53],[258,326,68,53],[258,327,68,53],[257,327,68,53],[259,327,68,53]],
@@ -42,46 +42,72 @@ const garmentAnchors = [
   [508,805,70,262], [495,794,71,288]
 ];
 
-// Target crown-to-neck height, neck-to-hem height and total height in heads.
-// Use separate fits for the two sets of illustrations in each style.
-const figureProfiles = [
-  [220,218,3.40], [218,215,3.40], // studio
-  [223,215,3.32], [230,214,3.32], // animation
-  [214,204,3.45], [214,202,3.45], // webtoon
-  [255,210,3.18], [270,202,3.00], // flat
-  [220,207,3.30], [213,200,3.30], // watercolour
-  [228,212,3.35], [249,195,3.25]  // pixel
+// Measured in source pixels, in the same order as portraitPoints:
+// seven chin positions on people tiles, then [crown, chin] for each hairstyle.
+// The neck cut is a compositing boundary, not the bottom of the face.
+const portraitBounds = [
+  [[259,241,241,239,241,243,243], [[25,410],[21,399],[12,417],[10,372],[18,414],[4,394],[33,386],[7,370],[12,407]]],
+  [[291,271,272,273,271,272,271], [[21,394],[13,352],[16,367],[6,354],[19,382],[3,389],[8,348],[3,326],[9,406]]],
+  [[260,240,243,244,241,239,239], [[18,404],[11,401],[3,395],[9,379],[13,402],[6,389],[18,394],[7,355],[5,401]]],
+  [[297,279,280,282,279,277,270], [[10,406],[14,371],[8,388],[11,357],[16,401],[0,382],[8,366],[10,357],[13,410]]],
+  [[255,235,240,236,236,236,236], [[21,398],[16,381],[12,390],[9,358],[33,389],[7,376],[15,369],[9,339],[6,394]]],
+  [[275,255,258,257,254,256,256], [[11,407],[16,379],[9,390],[7,339],[24,393],[13,392],[14,377],[9,346],[4,417]]],
+  [[341,323,327,324,324,324,325], [[25,424],[24,428],[14,433],[25,391],[27,428],[11,420],[23,405],[10,374],[15,445]]],
+  [[342,324,326,324,325,325,324], [[33,420],[27,402],[26,409],[25,375],[30,408],[10,412],[19,383],[8,363],[12,432]]],
+  [[268,248,250,251,249,249,249], [[28,385],[17,392],[13,399],[8,373],[17,386],[8,376],[10,379],[9,335],[16,399]]],
+  [[288,268,271,271,269,269,269], [[17,386],[17,362],[9,392],[11,344],[16,379],[7,380],[12,354],[7,348],[6,399]]],
+  [[307,289,289,284,289,289,289], [[36,428],[24,413],[13,414],[17,387],[44,417],[7,417],[31,407],[7,376],[6,432]]],
+  [[324,306,306,306,305,306,306], [[29,425],[36,394],[11,407],[11,379],[27,416],[15,415],[15,380],[10,358],[12,432]]]
 ];
 
-function figureLandmarks({graphic, gender, age, body = 0}) {
+// Crown-to-chin height and chin-to-shirt-hem length on the 512x900 canvas.
+// Keep the drawing's characteristic silhouette within a common 3.3-head fit.
+const figureProfiles = [
+  [225,219], [222,216], // studio
+  [225,218], [228,219], // animation
+  [222,215], [221,213], // webtoon
+  [243,231], [246,234], // flat
+  [222,216], [218,211], // watercolour
+  [230,218], [237,222]  // pixel
+];
+
+function figureLandmarks({graphic, gender, age, body = 0, hair = null}) {
   const row = graphic*2+gender;
   const [hem, cuff, , tallNeck] = garmentAnchors[row];
   const youth = !body && age === 0;
   const tall = body === 7;
   const waist = hem + (youth ? 13 : body === 2 ? 32 : 0);
   const ankle = cuff + (youth ? 2 : tall ? -9 : 0);
-  const [cx,neck,crown] = fittingCuts[row][body ? 1 : age];
+  const [cx,neck] = fittingCuts[row][body ? 1 : age];
   // The male cartoon build tiles still have jaw ink at the person tile's cut.
   const sourceNeck = (tall ? tallNeck : neck) + (row===6 && body ? 6 : 0);
-  const [span,torso,heads] = figureProfiles[row];
-  const headHeight = span - (youth ? 6 : 0);
-  const outCrown = tall ? 38 : crown;
-  const outNeck = outCrown+headHeight;
-  const outWaist = outNeck+torso+(body===2 ? 14 : tall ? 12 : youth ? -5 : 0);
-  const sole = outCrown+Math.round(heads*headHeight)+(tall ? 32 : 0);
+  const [span,torso] = figureProfiles[row];
+  const [,personCut,personCrown] = fittingCuts[row][age];
+  const [chins,styles] = portraitBounds[row];
+  const [crown,chin] = hair===null ? [personCrown,chins[age]] : styles[hair];
+  const headHeight = span + (tall ? 10 : youth ? -6 : 0);
+  const headScale = headHeight/(chin-crown);
+  const bodyScale = tall ? .92 : 1;
+  // Trim excess portrait neck before attaching the collar. Never cut the jaw.
+  const portraitEnd = Math.min(hair===null ? personCut : Infinity,chin+Math.round(8/headScale));
+  const outCrown = tall ? 38 : youth ? 88 : 64;
+  const outChin = outCrown+headHeight;
+  const outNeck = outChin+Math.round((portraitEnd-chin)*headScale);
+  const outWaist = outChin+torso+(body===2 ? 12 : tall ? 8 : youth ? -5 : 0);
+  const sole = outCrown+Math.round(3.3*headHeight);
   const outAnkle = sole-(878-ankle);
   // Preserve the shoes at their original scale and leave space below the hands.
   const hand = waist+96;
   const outHand = outWaist + Math.min(81,Math.round((outAnkle-outWaist)*.37));
-  return {cx, sourceNeck, waist, ankle, hand, youth, headHeight, outCrown, outNeck,
-    outWaist, outHand, outAnkle, sole};
+  return {cx, sourceNeck, waist, ankle, hand, youth, headHeight, headScale, bodyScale, portraitEnd,
+    outCrown, outChin, outNeck, outWaist, outHand, outAnkle, sole};
 }
 
 // Render the same anchored bands for the original tiles and the dressing room.
 // The head uses a uniform scale, so glasses and eyes remain aligned.
 function fitProportions(canvas, model, head) {
   const fit = figureLandmarks(model);
-  const {cx,sourceNeck,waist,hand,ankle,outNeck,outWaist,outHand,outAnkle,headHeight} = fit;
+  const {cx,sourceNeck,waist,hand,ankle,outNeck,outWaist,outHand,outAnkle,headScale} = fit;
   const ctx = canvas.getContext("2d");
   const {width,height} = canvas;
   const source = document.createElement("canvas");
@@ -95,16 +121,20 @@ function fitProportions(canvas, model, head) {
   ctx.imageSmoothingQuality = "high";
   const band = (from,to,start,end) =>
     ctx.drawImage(source,0,from,width,to-from,0,start,width,end-start);
+  ctx.save();
+  // Narrow tall builds as a unit so original and custom garments stay aligned.
+  ctx.translate(cx,0);
+  ctx.scale(fit.bodyScale,1);
+  ctx.translate(-cx,0);
   band(sourceNeck,waist,outNeck,outWaist);
   band(waist,hand,outWaist,outHand);
   band(hand,ankle,outHand,outAnkle);
   band(ankle,height,outAnkle,outAnkle+height-ankle);
-  const [,neck,crown] = fittingCuts[model.graphic*2+model.gender][model.age];
-  const scale = headHeight/(neck-crown);
+  ctx.restore();
   ctx.translate(cx,outNeck);
-  ctx.scale(scale,scale);
+  ctx.scale(headScale,headScale);
   ctx.translate(-cx,-sourceNeck);
-  const {layer,left,top,sx,sy} = head;
+  const {layer,left,top,sx} = head;
   // Clip the portrait at the neckline, except for hanging locks.
   ctx.beginPath();
   ctx.rect(-width,-height,3*width,height+sourceNeck);
@@ -113,16 +143,12 @@ function fitProportions(canvas, model, head) {
     ctx.rect(cx+20,sourceNeck,width,height);
   }
   ctx.clip();
-  ctx.drawImage(layer,left,top,layer.width*sx,layer.height*sy);
-  if (model.graphic===5 && model.hair!=null) {
-    // Snap the last partial pixel row of the portrait to a solid neck row.
-    const w = 50;
-    ctx.drawImage(layer,(cx-w-left)/sx,Math.floor((sourceNeck-top-2)/sy),
-      2*w/sx,1,cx-w,sourceNeck-1,2*w,1);
-  }
+  ctx.drawImage(layer,left,top,layer.width*sx,layer.height);
   paintFrames(ctx,head,model);
   ctx.restore();
-  if (!model.hasTop && model.graphic!==5) blendNeck(ctx,head,outNeck,model.hair!=null);
+  if (model.graphic!==5 && !(model.hasTop && model.graphic===3)) {
+    blendNeck(ctx,head,fit,model);
+  }
   return canvas;
 }
 
@@ -136,18 +162,12 @@ function portraitLayer(model, image, hair, cut, base = image) {
   const size = source.width / 252;
   const flat = graphic === 3;
   const pixel = graphic === 5;
-  const neck = hair ? y + d * [3.66,3.58,3.38,2.94,3.46,2.76][graphic] : cut[1]/size;
+  const {cx, sourceNeck:join, portraitEnd, headScale} = figureLandmarks(model);
   const width = hair ? d * (gender ? 1.98 : 2.18) : cut[3]/size;
   const stretch = [1,1.07,1.12,.94][face] ?? 1;
-  const {cx, sourceNeck:join, outNeck, headHeight} = figureLandmarks(model);
-  const headScale = headHeight/(cut[1]-cut[2]);
-  // Preserve native coordinates for colour and glasses. Fit replacement
-  // hairstyles to the original pupil spacing and the existing neck.
-  let ratio = hair ? Math.min(ad * image.width / 252 / d, (outNeck-8)/headScale/neck,
-    (cut[1]-cut[2]+30)/neck) : size;
   const layer = document.createElement("canvas");
   layer.width = source.width;
-  layer.height = Math.ceil((hair ? 252 : neck)*size);
+  layer.height = hair ? source.height : portraitEnd;
   const c = layer.getContext("2d",{willReadFrequently:true});
   c.drawImage(source,0,0);
   // The hairstyle art already has the default young adult face. Keep its
@@ -189,26 +209,15 @@ function portraitLayer(model, image, hair, cut, base = image) {
   }
 
   // The collar must fit the same way regardless of the chosen hair tint.
-  const neckRow = c.getImageData(0,Math.floor(neck*size)-2,layer.width,1).data;
+  const neckRow = c.getImageData(0,portraitEnd-2,layer.width,1).data;
   // Keep facial features and garment whites out of the hair tint.
   const palette = [[32,29,36],[232,189,106],[121,72,48],[69,43,38],
     [176,117,76],[199,124,54],[122,108,105],[204,191,161]];
   const tint = palette[haircolor] || (hair && age >= 4 ? [[123,116,115],[175,172,169],[218,214,207]][age-4] : null);
-  const long = hair && ([3,5,6,7].includes(model.hair) || (gender && [1,2].includes(model.hair)));
+  const long = hair && ([3,4,5,6,7].includes(model.hair) || (gender && [1,2].includes(model.hair)));
   if (hair || tint) {
     const pixels = c.getImageData(0,0,layer.width,layer.height);
     const buf = pixels.data;
-    if (hair) {
-      // Pupil spacing alone makes short styles shrink and thick styles
-      // grow. Keep a little extra volume for updos without moving the chin.
-      const crown = buf.findIndex((value,i) => i%4===1 && value<160);
-      if (crown>=0) {
-        const height = neck-Math.floor(crown/(4*layer.width))/size;
-        const target = (cut[1]-cut[2])/height;
-        const volume = model.hair===8 ? 1.08 : 1.035;
-        ratio = Math.min(target*volume,Math.max(target*.975,ratio));
-      }
-    }
     // Thin outlines of the original white shirt aren't strands of hair.
     const original = long ? buf.slice() : null;
     const stride = 4*layer.width;
@@ -231,10 +240,10 @@ function portraitLayer(model, image, hair, cut, base = image) {
         const u = Math.abs(col/size-x)/d;
         const j = (row*layer.width+col)*4;
         const l = .26*buf[j]+.61*buf[j+1]+.13*buf[j+2];
-        const below = row >= neck*size;
+        const below = row >= portraitEnd;
         if (below) {
           // Only the hanging locks should overlap the garment.
-          const minX = model.hair === 7 ? .8 : 1 + .42*clamp((row/size-neck)/20);
+          const minX = model.hair === 7 ? .8 : 1 + .42*clamp((row-portraitEnd)/(20*size));
           const edge = (layer.height-row)/size;
           const end = edge<20 ? clamp((edge - 6 - 4*Math.sin(col/18) - 2*Math.sin(col/5))/5) : 1;
           buf[j+3] = long && u>minX && l<192 && hasVolume(j) ? 255*clamp((192-l)/83)*end : 0;
@@ -297,16 +306,16 @@ function portraitLayer(model, image, hair, cut, base = image) {
       const blue = neckRow[offset+2];
       if (red<tone[0]*.70 || red-blue<8 && red>236) {
         if (i<d*size*.46) break;
-        return (col-middle)*stretch*ratio/size;
+        return (col-middle)*stretch;
       }
     }
-    return side*width*ratio*stretch/2;
+    return side*width*size*stretch/2;
   };
-  const sx = ratio*stretch/size, sy = ratio/size;
-  const left = cx-middle*sx, top = join-neck*size*sy;
+  const sx = stretch;
+  const left = cx-middle*sx, top = join-portraitEnd;
   return {layer, base, cx, join, tone, long, neckLeft:edge(-1)*headScale, neckRight:edge(1)*headScale,
-    eyeX:left+x*size*sx, eyeY:top+y*size*sy, eyeGap:d*ratio*stretch,
-    left, top, sx, sy};
+    eyeX:left+x*size*sx, eyeY:top+y*size, eyeGap:d*size*stretch,
+    left, top, sx};
 }
 
 function paintFrames(ctx, head, model) {
@@ -348,11 +357,8 @@ function paintFrames(ctx, head, model) {
   ctx.restore();
 }
 
-// The hairstyle tiles end in a short piece of neck. Blend that edge into
-// the original collar without carrying the tile's white shirt across it.
-// Ease the difference between portrait and torso widths across the neck.
-// Move each side independently, preserving the chin, collar and hanging hair.
-function blendNeck(ctx, head, y, replacement) {
+// Ease the width change independently on each side of the neck.
+function blendNeck(ctx, head, {outNeck:y,outChin}, model) {
   const {cx,neckLeft,neckRight} = head;
   const radius = 64, above = 12, below = 8;
   const patch = ctx.getImageData(cx-radius,y-above,radius*2,above+below);
@@ -380,15 +386,19 @@ function blendNeck(ctx, head, y, replacement) {
       }
     }
   }
-  // Feather the centre of the replacement neck into the stock skin tone.
-  if (replacement) {
-    const span = Math.min(32,Math.round(Math.min(-neckLeft,neckRight)));
-    for (let x=-span; x<=span; x++) {
-      const i = 4*((above-6)*patch.width+radius+x);
-      const fade = Math.min(1,(span-Math.abs(x))/6);
-      for (let r=1;r<=6;r++) for (let k=0;k<3;k++) {
-        const a = i+k, b = a+7*patch.width*4, j = a+r*patch.width*4;
-        patch.data[j] += (patch.data[a]+(patch.data[b]-patch.data[a])*r/7-patch.data[j])*fade;
+  // Blend under the chin, retaining the shaded sides of the illustrated
+  // neck as it meets a new collar. Leave the jaw and collar strokes intact.
+  if (model.hair!=null || model.hasTop) {
+    const start = above-Math.max(1,Math.min(5,y-outChin-2));
+    const stop = above+(model.hasTop ? 7 : 2);
+    const left = Math.round(neckLeft), right = Math.round(neckRight);
+    for (let x=left; x<=right; x++) {
+      const fade = Math.min(1,(x-left)/5,(right-x)/5);
+      for (let r=start+1;r<stop;r++) for (let k=0;k<3;k++) {
+        const index = 4*(radius+x)+k;
+        const a = patch.data[index+4*start*patch.width], b = patch.data[index+4*stop*patch.width];
+        const j = index+4*r*patch.width;
+        patch.data[j] += (a+(b-a)*(r-start)/(stop-start)-patch.data[j])*fade;
       }
     }
   }
@@ -678,9 +688,9 @@ function drawLook(canvas, model, focus, head) {
 
   function sleeve(c, casual) {
     const edge=shade(c,-.42);
-    shape("M112 166Q89 166 82 179C73 195 77 211 70 228Q66 236 70 241Q64 249 67 264L65 284L69 291Q85 297 98 290Q104 280 100 270L106 244L106 217L118 184Z",fabric(c,65,108));
+    shape("M115 165C94 166 87 172 82 186Q78 208 72 227Q68 235 71 241Q65 253 69 264C68 277 66 282 70 290Q85 297 98 290Q104 280 100 270L106 244L106 217L118 184Z",fabric(c,65,108));
     if (!flat) {
-      tint("M81 182Q73 207 73 222L84 205L89 180Z","#ffffff37");
+      tint("M84 184Q80 205 75 222L86 205L91 179Z","#ffffff37");
       tint("M100 186Q96 207 93 221L77 232L91 228L77 240L86 237Q80 248 87 257L96 271L83 265L93 279L71 283L74 289L97 288L100 277L99 266L106 242L105 213Z","#17194742");
       tint("M71 245L69 265L75 275L73 253L79 244Z","#ffffff31");
       detail("M71 232Q78 227 88 226 M69 241Q78 237 82 241 M98 271L86 259 M67 280L82 285",edge,1);
@@ -749,7 +759,8 @@ function drawLook(canvas, model, focus, head) {
     if (!focus) {
       // The scan locates the inner edge. Centre the bold cartoon stroke on it.
       const inset = flat ? outline/2 : 0;
-      const l = 150+head.neckLeft/scale-inset, r = 150+head.neckRight/scale+inset;
+      const neckScale = scale*bodyScale;
+      const l = 150+head.neckLeft/neckScale-inset, r = 150+head.neckRight/neckScale+inset;
       const neckline = "M"+l+" 150.9 Q"+l+" 159 119 163 L150 198 L181 163 Q"+r+" 159 "+r+" 150.9";
       const gradient = ctx.createLinearGradient(0,151,0,171);
       gradient.addColorStop(0,"rgb("+head.tone.join(",")+")");
@@ -765,7 +776,8 @@ function drawLook(canvas, model, focus, head) {
       const end = model.hasBottom ? 268 : 283;
       shape("M102 249H198V"+end+"H102Z",fabric(skin,102,198));
     }
-    const neck=bare?"M108 166L129 160Q150 221 171 160L192 166":"M95 173L126 159Q150 192 174 159L205 173";
+    const neck=bare?"M108 166L129 160Q150 205 171 160L192 166":
+      "M95 173C100 166 117 164 128 158C137 175 163 175 172 158C183 164 200 166 205 173";
     const sides=top===4?"Q198 215 193 243L230 "+skirtY+"Q150 "+(skirtY+19)+" 70 "+skirtY+"L107 243Q102 215 95 173":bare?"Q185 192 201 202L201 "+bottomY+"Q150 "+(bottomY+7)+" 99 "+bottomY+"L99 202Q115 192 108 166":"Q197 215 206 "+bottomY+"Q150 "+(bottomY+8)+" 94 "+bottomY+"Q103 213 95 173";
     shape(neck+sides+"Z",jacket?"#f7f8fa":paint);
     if (!flat && !bare && !jacket) {
@@ -778,7 +790,7 @@ function drawLook(canvas, model, focus, head) {
         tint("M98 211L105 249L97 253Z");
         tint("M98 239L119 250L104 248Z");
       });
-      detail("M124 161Q150 199 176 161",edge,knit?4:1.3);
+      if (!bare) detail("M126 160C136 179 164 179 174 160",edge,knit?3:1.3);
     }
     if(top===2||blouse||coat||top===8){
       if(top!==8)detail("M150 181V"+bottomY,edge);
@@ -819,7 +831,7 @@ function drawLook(canvas, model, focus, head) {
     if(knit) {
       shape("M94 274Q150 280 206 274V286Q150 292 94 286Z",shade(c,-.06),edge,1);
       for(let i=99;i<205;i+=4)detail("M"+i+" 278v7",edge,.8);
-      if(top===7)for(let i=112;i<198;i+=12)detail("M"+i+" 195q-5 4 0 8t0 8t0 8t0 8t0 8t0 8t0 8t0 8t0 8",shade(c,-.15),2);
+      if(top===7)for(let i=112;i<198;i+=12)detail("M"+i+" 194q-4 4 0 8t0 8t0 8t0 8t0 8t0 8t0 8t0 8t0 8",shade(c,-.14),1.6);
     }
   }
   function footwear() {
@@ -840,7 +852,7 @@ function drawLook(canvas, model, focus, head) {
   }
   // Detail tiles use garment coordinates. The full preview always uses the
   // original artwork's canvas, even when only one accessory has been picked.
-  let scale = 1, reach = 1, skirtY = 353;
+  let scale = 1, bodyScale = 1, reach = 1, skirtY = 353;
   if (focus) {
     if (focus === "top") upper();
     if (focus === "bottom") {
@@ -854,7 +866,9 @@ function drawLook(canvas, model, focus, head) {
     const {hasTop, hasBottom, hasShoes} = model;
     const dress = top === 4;
     const hip = garmentAnchors[graphic*2+gender][2];
-    const {waist, ankle, youth} = figureLandmarks(model);
+    const fit = figureLandmarks(model);
+    const {waist, ankle, youth} = fit;
+    bodyScale = fit.bodyScale;
     const half = Math.round(hip * [1,.76,1.3,.85,1.3,1.13,1,1.14][body] * (youth ? .97 : 1));
     scale = half/50;
     const torsoLength = (waist+7-join)/132;

@@ -20,7 +20,7 @@ async function checkPortraits(page) {
             Math.round((y + 1.8 * d) * scale), 1, Math.round(1.12 * d * scale)).data;
           let strokes = 0;
           for (let i = 0; i < line.length; i += 4) {
-            if (line[i] < 160 && (!i || line[i - 4] >= 160)) strokes++;
+            if (line[i+3]>127 && line[i]<160 && (!i || line[i-1]<=127 || line[i-4]>=160)) strokes++;
           }
           if (strokes !== 1) failures.push({ gender, age, hair, strokes });
         }
@@ -48,10 +48,9 @@ async function checkOriginalArtwork(page) {
         raw.width = source.width;
         raw.height = source.height;
         raw.getContext("2d", {willReadFrequently:true}).drawImage(source,0,0);
-        const {outNeck, outCrown, outWaist, outHand, ankle, outAnkle, sole} = figureLandmarks(identity);
-        const expectedHeight = [3.4,3.4,3.32,3.32,3.45,3.45,3.18,3,3.3,3.3,3.35,3.25][row];
+        const {outNeck, outCrown, outChin, outWaist, outHand, ankle, outAnkle, sole} = figureLandmarks(identity);
         const legRatio = (outAnkle-outWaist)/(outWaist-outNeck);
-        if (Math.abs((sole-outCrown)/(outNeck-outCrown)-expectedHeight) > .005 ||
+        if (!(outChin<=outNeck && Math.abs((sole-outCrown)/(outChin-outCrown)-3.3) < .005) ||
             legRatio<1 || legRatio>1.5 || outHand-outWaist>81 || sole>=source.height) {
           failures.push({ ...identity, error:"Unexpected body proportions", legRatio });
         }
@@ -67,7 +66,7 @@ async function checkOriginalArtwork(page) {
             const {layer, eyeX, eyeY, eyeGap} = await fittedHead(outfitModel({...identity, haircolor}));
             const data = layer.getContext("2d").getImageData(0,0,layer.width,neck).data;
             let darkHair = 0;
-            for (let y=crown; y<neck; y++) {
+            for (let y=crown; y<layer.height; y++) {
               for (let x=0; x<layer.width; x++) {
                 const i = (y*layer.width+x)*4;
                 const dx = Math.abs(x-eyeX)/eyeGap, dy = (y-eyeY)/eyeGap;
@@ -108,6 +107,49 @@ async function checkOriginalArtwork(page) {
   assert.deepEqual(failures, []);
 }
 
+async function checkChinHeight(page) {
+  const failures = await page.evaluate(async () => {
+    const errors = [];
+    for (let graphic=0; graphic<6; graphic++) for (let gender=0; gender<2; gender++) {
+      for (const body of [0,7]) for (const hair of [null,0,1,4,8]) {
+        const look = {graphic,gender,body,hair,age:2};
+        const model = outfitModel(hair===null ? look : {...look,haircolor:1,glasses:2,
+          top:7,bottom:3,bottomColor:5,shoes:5,shoesColor:6});
+        const canvas = await outfitPreview(model).ready;
+        const {width,height} = canvas;
+        const data = canvas.getContext("2d").getImageData(0,0,width,height).data;
+        const {outChin,cx} = figureLandmarks(model);
+        let top = height, bottom = 0;
+        for (let y=0; y<height; y++) {
+          let visible = 0;
+          for (let i=y*width*4; i<(y+1)*width*4; i+=4) {
+            if (Math.min(data[i],data[i+1],data[i+2])<224 && ++visible===3) {
+              top = Math.min(top,y);
+              bottom = y;
+              break;
+            }
+          }
+        }
+        const heads = (bottom-top)/(outChin-top);
+        if (top<5 || bottom>=height-5 || !(Math.abs(heads-3.3)<.055))
+          errors.push({...look,top,bottom,heads});
+        // Independently locate the watercolour chin stroke below the mouth.
+        if (graphic===4 && gender===1 && hair===1) {
+          let chin, darkest = Infinity;
+          for (let y=top+200; y<top+240; y++) {
+            let sum = 0;
+            for (let x=cx-6;x<=cx+6;x++) sum+=data[4*(width*y+x)+1];
+            if (sum<darkest) { darkest=sum; chin=y; }
+          }
+          if (Math.abs((bottom-top)/(chin-top)-3.3)>.055) errors.push({...look,top,bottom,chin});
+        }
+      }
+    }
+    return errors;
+  });
+  assert.deepEqual(failures, []);
+}
+
 async function checkFittingSeams(page) {
   const failures = await page.evaluate(async () => {
     const failures = [];
@@ -133,11 +175,11 @@ async function checkFittingSeams(page) {
     for (const side of [-1,1]) {
       for (let y=skirt.waist+2; y<skirt.waist+78; y++) {
         let outline = false;
-        for (let x=96; x<118; x++) {
+        for (let x=88; x<109; x++) {
           if (skirt.channel(side*x,y,1)<155 && skirt.channel(side*x,y)>skirt.channel(side*x,y,2))
             outline = true;
         }
-        const wrist = side*94;
+        const wrist = side*86;
         if (!outline || skirt.channel(wrist,y)<skirt.channel(wrist,y,2))
           failures.push({side,y,error:"Broken wrist or sleeve"});
       }
@@ -224,6 +266,7 @@ async function main() {
     });
     await page.goto("http://localhost/");
     await checkPortraits(page);
+    await checkChinHeight(page);
     await checkOriginalArtwork(page);
     await checkFittingSeams(page);
     await checkBuilder(page);
