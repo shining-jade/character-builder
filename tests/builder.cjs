@@ -244,6 +244,84 @@ async function checkDressingLayers(page) {
   assert.deepEqual(failures, []);
 }
 
+async function checkPixelArms(page) {
+  const failures = await page.evaluate(async () => {
+    const errors=[];
+    for (const gender of [0,1]) for (let body=0;body<8;body++) {
+      const model=outfitModel({graphic:5,gender,age:2,body,top:1,topColor:1,bottom:1,bottomColor:6});
+      const {cx,outNeck,outWaist}=figureLandmarks(model);
+      const canvas=await outfitPreview(model).ready;
+      const ctx=canvas.getContext("2d");
+      const stock=await outfitPreview({...model,hasTop:false}).ready;
+      const original=stock.getContext("2d");
+      // Keep both arms visible. On the standard female sprite, also
+      // guard against pulling them in tight or pushing them too far out.
+      for (const side of [-1,1]) for (const t of [.64,.83]) {
+        const y=Math.round(outNeck+(outWaist-outNeck)*t);
+        const row=ctx.getImageData(0,y,canvas.width,1).data;
+        const span=data=>{
+          const hits=[];
+          for (let x=0;x<190;x++) {
+            const i=4*(cx+side*x);
+            if (data[i]>150 && data[i]-data[i+2]>25 && data[i]-data[i+1]>8) hits.push(x);
+          }
+          return hits;
+        };
+        const skin=span(row);
+        const base=span(original.getImageData(0,y,canvas.width,1).data);
+        const shift=skin.at(-1)-base.at(-1);
+        const standard=gender===1 && body===0;
+        if (skin.length<10 || (t===.83 && (!base.length || shift < (standard ? 13 : -3) || shift > 23)))
+          errors.push({gender,body,side,t,shift,skin,base});
+      }
+      // A hoodie should keep the doll's original hand placement, even
+      // after switching from the tee on the same cached portrait.
+      if (gender===1 && body===0) {
+        const hoodie=await outfitPreview({...model,top:0}).ready;
+        const row=hoodie.getContext("2d").getImageData(0,outWaist+40,hoodie.width,1).data;
+        for (const side of [-1,1]) {
+          let hand=0;
+          for (let x=70;x<=95;x++) {
+            const i=4*(cx+side*x);
+            if (row[i]>150 && row[i]-row[i+2]>25) hand++;
+          }
+          if (hand<10) errors.push({side,hand,error:"Hoodie wrist moved outwards"});
+        }
+      }
+    }
+    return errors;
+  });
+  assert.deepEqual(failures,[]);
+}
+
+async function checkCropFit(page) {
+  const errors=await page.evaluate(async()=>{
+    const failures=[];
+    for (const graphic of [3,5]) for (const gender of [0,1]) for (let body=0;body<8;body++) {
+      const measure=async top=>{
+        const model=outfitModel({graphic,gender,age:2,body,top,topColor:6,bottom:8,bottomColor:2});
+        const {cx,outNeck,outWaist}=figureLandmarks(model);
+        const canvas=await outfitPreview(model).ready;
+        const ctx=canvas.getContext("2d");
+        const y=t=>Math.round(outNeck+(outWaist-outNeck)*t);
+        const count=(data,match)=>{
+          let hits=0;
+          for (let i=0;i<data.length;i+=4) if (match(data[i],data[i+1],data[i+2])) hits++;
+          return hits;
+        };
+        const sleeve=count(ctx.getImageData(cx-180,y(.34),360,1).data,(r,g,b)=>b-r>70);
+        const waist=count(ctx.getImageData(cx,y(.56),1,outWaist-y(.56)).data,(r,g,b)=>r-b>20 && g>160);
+        return {sleeve,waist};
+      };
+      const tank=await measure(10), crop=await measure(11);
+      if (crop.sleeve<tank.sleeve+25 || crop.waist<16 || tank.waist>3)
+        failures.push({graphic,gender,body,tank,crop});
+    }
+    return failures;
+  });
+  assert.deepEqual(errors,[]);
+}
+
 async function checkGarmentArt(page) {
   const report = await page.evaluate(async () => {
     let checked=0;
@@ -273,7 +351,8 @@ async function checkGarmentArt(page) {
         // The plain watercolour tee used to leave most of its light
         // brushstrokes undyed, including a band across both shoulders.
         const plainTee=graphic===4 && part==="top" && index===1;
-        const minCoverage=plainTee ? .9 : .06;
+        const blouse=graphic===4 && part==="top" && index===6;
+        const minCoverage=plainTee ? .9 : blouse ? .78 : .06;
         if (moved || empty<100 || solid<1000 || changed<solid*minCoverage)
           errors.push({...selection,moved,solid,empty,changed});
         checked++;
@@ -434,6 +513,8 @@ async function main() {
     await checkOriginalArtwork(page);
     await checkFittingSeams(page);
     await checkDressingLayers(page);
+    await checkPixelArms(page);
+    await checkCropFit(page);
     await checkGarmentArt(page);
     await checkWaistband(page);
     await checkStyleProportions(page);

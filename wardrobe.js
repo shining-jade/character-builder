@@ -433,8 +433,10 @@ function blendNeck(ctx, head, {outNeck:y,outChin}, model) {
 
 // Extract both forearms once from the selected body. The same transparent
 // cutout stays in front of every skirt and behind the two sleeve cuffs.
-function dollArms(head, graphic, waist, half) {
-  if (head.arms) return head.arms;
+function dollArms(head, graphic, waist, half, exposedPixelArms) {
+  // Changing sleeves on the same portrait must not reuse a redrawn outline.
+  const key=exposedPixelArms ? "exposedArms" : "arms";
+  if (head[key]) return head[key];
   const {base,cx,join} = head;
   const layer = document.createElement("canvas");
   const start = Math.round(join+(waist-join)*.74);
@@ -471,6 +473,12 @@ function dollArms(head, graphic, waist, half) {
       for (let x=0;x<=limit;x++) {
         const i=at(x);
         if (bounds && x>=bounds.left-margin && x<=bounds.right+margin) {
+          // The pixel doll shares part of the inner arm outline with the
+          // original shirt. Restore that edge when extracting the arm.
+          if (exposedPixelArms && x<bounds.left && x>=bounds.left-7) {
+            b[i]=27; b[i+1]=18; b[i+2]=31; b[i+3]=255;
+            continue;
+          }
           // Drop the warm contact shadow cast onto the original white pants.
           const warmth=b[i]-b[i+2];
           if (graphic<2) {
@@ -493,7 +501,7 @@ function dollArms(head, graphic, waist, half) {
     return {side,wrist:wrist+start, cuff:span(wrist), elbow:span(0)};
   });
   c.putImageData(image,0,0);
-  return head.arms={layer,start,hands};
+  return head[key]={layer,start,hands};
 }
 
 // Remove the old hands from the white trousers before placing the cutout.
@@ -566,7 +574,8 @@ function tintGarment(image, color, graphic, part, index) {
   const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
   const paper=graphic===4, webtoon=graphic===2, white=color==="#ffffff";
   const wash=paper && part!=="shoes";
-  const plainTee=wash && part==="top" && index===1;
+  const paintedTop=wash && part==="top";
+  const softPants=graphic<2 && part==="bottom" && [0,2,4].includes(index);
   const histogram=new Uint32Array(256);
   let count=0;
   for (let i=0;i<d.length;i+=4) {
@@ -582,16 +591,29 @@ function tintGarment(image, color, graphic, part, index) {
     // shoe laces unpainted, and protect the dark ink on the webtoon art.
     const blue=d[i+2]-d[i];
     let mask=Math.max(0,Math.min(1,wash ? (blue+13)/15 : (blue+1)/(paper?10:15)));
-    if (plainTee) {
+    if (paintedTop) {
       // Keep the cream ribbing inside its curved neckline. A straight
       // horizontal mask leaves a visible stripe across both shoulders.
       const x=((i/4)%w)/w-.5, y=Math.floor(i/4/w)/h;
       const collar=x*x/(.18*.18)+y*y/(.15*.15);
-      mask=Math.max(mask,Math.min(1,(collar-.9)*5));
+      const side=Math.abs(x);
+      if (index===1 || index===11) {
+        const cuff=index===11 && side>.26 && y>.68-side*.58;
+        if (!cuff) mask=Math.max(mask,Math.min(1,(collar-.9)*5));
+      } else if (index===2 || index===6 || index===7) {
+        // Preserve the ivory bow, collar and button placket but tint the
+        // pale paper showing through the sleeves and knitted panels.
+        const bow=index===6 && y<.47 && side<.17;
+        const trim=bow || (index!==7 && (side<.04 || y<.16 && side<.19 || y>.86 && side>.34));
+        if (!trim) mask=1;
+      }
     }
     if (webtoon || wash) mask*=Math.min(1,Math.max(0,(d[i+1]-48)/60));
     if (!mask) continue;
-    const delta=d[i+1]-mid;
+    // Reduce contrast at the knees without flattening the seams or cuffs.
+    const y=softPants ? i/(4*w*h) : 0;
+    const strength=softPants ? 1-.37*Math.min(1,y*6,(1-y)*8) : 1;
+    const delta=(d[i+1]-mid)*strength;
     const shadow=Math.min(.94,Math.max(0,-delta/mid*1.26));
     const light=Math.max(0,delta/(255-mid))*(white ? 1 : wash ? .43 : webtoon ? .53 : .77);
     for (let k=0;k<3;k++) {
@@ -776,6 +798,17 @@ function drawLook(canvas, model, focus, head, layers={}) {
   function trousers() {
     const c=bottomColor, denim=bottom===0;
     const edge=shade(c,-.35);
+    if (bottom===4) {
+      // Pressed slacks fall straight to the shoe, without a denim cuff.
+      shape("M100 265H200Q206 291 205 315L208 418Q181 424 158 419L150 302L142 419Q119 424 92 418L95 315Q94 291 100 265Z",fabric(c,92,208));
+      both(()=>{
+        detail("M98 307L116 284 M120 305L116 412",edge,2.5);
+        detail("M124 305L120 412",shade(c,.17),pixel?3:1.5);
+      });
+      detail("M100 277H200 M150 278V301",edge,2);
+      stud(150,271,3,"#ead0a4");
+      return;
+    }
     const stitch=denim?"#ffe6c1b3":edge;
     // One continuous waist, with a soft break above each shoe.
     both(()=>{
@@ -793,7 +826,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
         shape("M101 409Q122 414 142 409L142 419Q123 424 102 419Z",shade(c,.22),edge,1.1);
         detail("M103 417Q122 422 140 417 M105 306L109 348",stitch,.95);
         stud(104,299,1.55,"#e5b994");
-      } else if (bottom===4) detail("M122 298L121 348M122 365L122 398",edge,.95);
+      }
     });
     shape("M104 265H196L201 280Q150 285 99 280Z",fabric(c,100,200),edge,1);
     tint("M99 279Q150 284 201 279L202 292L160 288L150 294L98 289Z","#25183e24");
@@ -837,18 +870,27 @@ function drawLook(canvas, model, focus, head, layers={}) {
   function lower() {
     if ([0,2,4].includes(bottom)) return trousers();
     const c=bottomColor;
-    if (bottom===1||bottom===8) {
-      shape("M100 264H200L"+(bottom===1?"220 349Q150 361 80 349Z":"207 381L92 350Z"),fabric(c,80,220));
-      if(bottom===1) {
-        for(let i=-2;i<=2;i++){
-          const a=150+i*17,b=150+i*23;
-          tint("M"+a+" 277L"+(b-7)+" 350H"+(b+3)+"Z");
-          detail("M"+a+" 281L"+(b+3)+" 350");
+    if (bottom===1) {
+      shape("M102 264H198L221 348Q212 353 199 350Q186 356 175 352Q150 358 125 352Q114 356 101 350Q88 353 79 348Z",fabric(c,80,220));
+      both(()=>{
+        for (const [a,b,y] of [[117,101,349],[139,126,352]]) {
+          shape("M"+a+" 275L"+(b-9)+" "+y+"H"+b+"Z",shade(c,-.38),null);
+          detail("M"+(a+1)+" 278L"+(b+1)+" "+(y-2),shade(c,.23),pixel?3.5:2);
         }
-      } else {
-        detail("M190 280 Q149 335 92 350 M190 280 Q166 329 120 340");
-        shape("M188 279 Q210 256 213 279L204 291L216 331L193 313Z",shade(c,-.1));
-      }
+      });
+      detail("M103 274Q150 279 197 274",shade(c,-.32),3);
+      return;
+    }
+    if (bottom===8) {
+      // The inner wrap hangs lower on the knot side. Keep the knot
+      // inboard of the right hand, even on a narrow build.
+      const fold=shade(c,-.38);
+      shape("M103 265Q140 272 190 268L197 270Q205 312 204 360Q156 383 98 373Z",shade(c,-.14));
+      shape("M103 265Q140 272 190 268Q186 324 95 369Q91 310 103 265Z",fabric(c,94,196));
+      detail("M105 282Q143 291 183 274 M104 316Q149 305 181 277 M114 341Q164 317 183 282",fold,pixel?3.5:2.4);
+      shape("M181 273Q171 288 166 332L179 322L187 337L192 278Z",shade(c,.12),ink,2.4);
+      shape("M187 273Q200 281 202 311L190 302L183 276Z",c,ink,2);
+      shape("M175 268Q185 262 194 271L190 282Q180 286 174 277Z",shade(c,.25),ink,2.5);
       return;
     }
     const short=bottom===3||bottom===6, wide=bottom===7;
@@ -872,6 +914,21 @@ function drawLook(canvas, model, focus, head, layers={}) {
   }
   function sleeve(c, casual) {
     const edge=shade(c,-.42);
+    if (top===5 || top===6) {
+      const padded=top===5;
+      const contour=padded
+        ? "M114 165Q82 163 77 195Q68 209 73 218Q63 234 69 244Q58 257 65 268Q60 284 71 291L98 291Q107 275 104 255L116 189Z"
+        : "M118 164Q87 157 82 185L76 224C73 243 50 271 71 289Q85 296 98 288Q109 267 102 235L115 184Z";
+      shape(contour,fabric(c,62,111));
+      if (padded) {
+        detail("M78 195Q89 202 103 198 M74 218Q87 226 103 223 M70 244Q82 251 102 249 M66 268Q84 276 100 271",edge,3);
+      } else {
+        detail("M83 283Q75 275 79 261 M92 286L95 267 M89 178L89 193",edge,2.5);
+      }
+      shape("M69 287Q83 292 98 287L96 300Q83 303 70 299Z",shade(c,-.1),ink,3);
+      if (!padded) stud(76,294,2.5);
+      return;
+    }
     shape("M115 165C94 166 87 172 82 186Q78 208 72 227Q68 235 71 241Q65 253 69 264C68 277 66 282 70 290Q85 297 98 290Q104 280 100 270L106 244L106 217L118 184Z",fabric(c,65,108));
     if (!flat) {
       tint("M84 184Q80 205 75 222L86 205L91 179Z","#ffffff37");
@@ -920,9 +977,9 @@ function drawLook(canvas, model, focus, head, layers={}) {
   function upper() {
     const c=topColor, paint=fabric(c,92,208);
     const edge=shade(c,-.36),light=shade(c,.34);
-    const bare=top===10||top===11, coat=top===5, blouse=top===6;
+    const bare=top===10, coat=top===5, blouse=top===6;
     const knit=top===7||top===8||top===9;
-    const bottomY=top===11?256:coat?301:top===4?357:284;
+    const bottomY=top===11?235:coat?301:top===4?357:284;
     const jacket=top===3||top===9;
     const inner=top===8?"#fafbff":c;
     if(coat)shape("M87 186Q80 132 150 166Q220 132 213 186Z",shade(c,-.24));
@@ -942,15 +999,16 @@ function drawLook(canvas, model, focus, head, layers={}) {
         return sleeve(inner,knit||top===0);
       }
       if (bare && hand) {
-        const l=150-hand.elbow.right/scale, r=150-hand.elbow.left/scale;
+        const l=150-(hand.elbow.right+(pixel?5:2))/scale, r=150-hand.elbow.left/scale;
         const shoulder="M130 162Q"+l+" 164 "+l+" 188";
         const d=shoulder+"V201H"+r+"L128 194Z";
         shape(d,fabric(skin,l,r),null);
         detail(shoulder+"V201",ink,outline);
       }
       if (bare) return;
-      const edge=hand ? Math.min(73,150-(hand.elbow.right+8)/scale) : 73;
-      shape("M114 165Q90 167 85 180L"+edge+" 210Q81 215 102 218L115 197Z",fabric(inner,edge,110));
+      const edge=hand ? Math.min(pixel ? 80 : 73,150-(hand.elbow.right+8+(hand.ease || 0))/scale) : 73;
+      const shoulder=pixel && hand ? "M114 165Q"+(edge+13)+" 166 "+(edge+6)+" 183" : "M114 165Q90 167 85 180";
+      shape(shoulder+"L"+edge+" 210Q81 215 102 218L115 197Z",fabric(inner,edge,110));
       tint("M100 185L87 210L100 216L110 198Z");
       detail("M"+(edge+4)+" 205Q89 212 100 212",shade(inner,-.32));
     };
@@ -979,10 +1037,27 @@ function drawLook(canvas, model, focus, head, layers={}) {
       }
     }
     if (top===0) return hoodie(c);
+    if (coat) {
+      shape("M95 172L121 156L150 187L179 156L205 172Q210 186 206 202Q212 216 208 228Q213 241 209 254Q214 268 210 277Q215 291 207 299Q150 307 93 299Q85 291 90 277Q86 268 91 254Q87 241 92 228Q88 216 94 202Q90 186 95 172Z",paint);
+      both(()=>{
+        detail("M95 201Q117 207 146 204 M94 227Q115 233 146 230 M93 253Q114 260 146 256 M92 278Q118 284 146 282",edge,3);
+        shape("M99 271L126 244L132 250L104 277Z",shade(c,-.23),edge,2);
+        shape("M122 155Q95 146 93 169L148 198L150 182Z",light,ink,3);
+      });
+      detail("M150 187V300",ink,6);
+      detail("M150 189V299","#fbf3e3",2.5);
+      shape("M146 194H154V207H146Z","#ffdb8b",ink,2);
+      return;
+    }
     const neck=bare?"M108 166L129 160Q150 205 171 160L192 166":
       "M95 173C100 166 117 164 128 158C137 175 163 175 172 158C183 164 200 166 205 173";
     const sides=top===4?"Q198 215 193 243L230 "+skirtY+"Q150 "+(skirtY+19)+" 70 "+skirtY+"L107 243Q102 215 95 173":bare?"Q185 192 201 202L201 "+bottomY+"Q150 "+(bottomY+7)+" 99 "+bottomY+"L99 202Q115 192 108 166":"Q197 215 206 "+bottomY+"Q150 "+(bottomY+8)+" 94 "+bottomY+"Q103 213 95 173";
     shape(neck+sides+"Z",jacket?"#f7f8fa":paint);
+    if (top===11) {
+      detail("M102 227Q150 232 198 227",edge,2.5);
+      detail("M126 160C136 179 164 179 174 160",edge,3);
+      return;
+    }
     if (!flat && !bare && !jacket) {
       tint("M98 177L104 207Q117 181 132 176L119 196L108 232L101 249Z","#fff3e215");
       tint("M201 188L193 231L177 252L196 241L185 260L201 255Z","#18163717");
@@ -995,30 +1070,42 @@ function drawLook(canvas, model, focus, head, layers={}) {
       });
       if (!bare) detail("M126 160C136 179 164 179 174 160",edge,knit?3:1.3);
     }
-    if(top===2||blouse||coat||top===8){
+    if(top===2||blouse||top===8){
       if(top!==8)detail("M150 181V"+bottomY,edge);
       if(top===8)shape("M121 160L150 210L179 160L168 157L150 175L132 157Z","#fffdf8",edge,3);
       else if(blouse) {
-        both(()=>shape("M150 178Q121 152 120 180Q121 201 147 183L132 218L144 214Z",light,edge,1.4));
-        stud(150,179,5,light);
+        both(()=>{
+          shape("M149 181L126 211L136 209L141 217L151 183Z","#efd6c4",edge,2.2);
+          shape("M149 175Q115 150 118 181Q119 198 149 184Z","#fff6df",edge,2.5);
+          detail("M131 178L145 181","#bc927b",2);
+        });
+        stud(150,180,6,"#ffe3b8");
       } else {
         both(()=>shape("M149 177L129 154L113 165L128 190Z",light,edge,1.3));
-        if(coat)both(()=>shape("M104 237L139 241V271H104Z",shade(c,-.08),edge,1));
-        else detail("M165 202H190V220L177 226L165 220Z",edge);
+        detail("M165 202H190V220L177 226L165 220Z",edge);
       }
-      if(!coat&&top!==8)for(let y=195;y<274;y+=19)stud(150,y,2.3);
+      if(top!==8)for(let y=blouse?212:195;y<274;y+=19)stud(150,y,pixel?3.5:3);
     }
     if(top===4) {
       shape("M105 238H195V250H105Z",edge,edge);
+      shape("M141 237H159V251H141Z",edge,"#ffe4a4",3);
       for(let x=90;x<=210;x+=30)tint("M"+(150+(x-150)*.46)+" 250L"+(x-11)+" "+(skirtY-1)+"H"+x+"Z");
     }
-    if(jacket) {
+    if(top===9) {
+      both(()=>{
+        shape("M95 173L123 159L150 210V282H94Q101 219 95 173Z",fabric(c,95,150));
+        detail("M120 161L146 212V276",edge,4);
+        shape("M103 237H134V260Q119 268 103 260Z",shade(c,.09),edge,2.5);
+        detail("M104 242H133",edge,2);
+      });
+      for(let y=217;y<274;y+=22)stud(150,y,4.3,"#ffedc5");
+    } else if(top===3) {
       both(()=>{
         shape("M95 172L123 160L151 224L151 279L95 288Q100 209 95 172Z",fabric(c,95,150));
-        if(top===3)shape("M122 157L104 179L119 185L111 191L150 227Z",light,edge,1.25);
+        shape("M122 157L104 179L119 185L111 191L150 227Z",light,edge,1.25);
         detail("M104 244L135 246",edge,4);
       });
-      for(let y=228;y<=269;y+=20)stud(151,y,3,top===3?"#c1a575":light);
+      for(let y=228;y<=269;y+=20)stud(151,y,3,"#c1a575");
     }
     if(knit) {
       shape("M94 274Q150 280 206 274V286Q150 292 94 286Z",shade(c,-.06),edge,1);
@@ -1039,7 +1126,10 @@ function drawLook(canvas, model, focus, head, layers={}) {
   function bib() {
     both(()=>shape("M110 168L122 164L132 218L119 220Z",bottomColor));
     shape("M116 206H184L199 287H101Z",fabric(bottomColor,100,200));
-    detail("M130 227H170V251L150 258L130 251Z");
+    const seam=shade(bottomColor,-.42);
+    shape("M130 227H170V251L150 258L130 251Z",shade(bottomColor,.1),seam,2.5);
+    detail("M130 234H170 M105 275H195",seam,2.5);
+    both(()=>shape("M112 179L126 175L128 183L114 187Z",bottomColor,"#ffd786",2.5));
     stud(124,212,4,"#ffdb8c");stud(176,212,4,"#ffdb8c");
   }
   // Detail tiles use garment coordinates. The full preview always uses the
@@ -1068,19 +1158,35 @@ function drawLook(canvas, model, focus, head, layers={}) {
     // Tall tiles have a lower trouser cuff than their shoe fitting anchor.
     const shoeStart = ankle + (body===7 ? 10 : 2);
     const legLength = (shoeStart+4-belt)/154;
-    if (hasTop || hasBottom) arms = dollArms(head,graphic,waist,half);
+    const exposedPixelArms=pixel && hasTop && !longSleeves;
+    if (hasTop || hasBottom) arms = dollArms(head,graphic,waist,half,exposedPixelArms);
+    const shortSleeves=hasTop && !longSleeves && top!==10;
+    if (shortSleeves && (pixel || flat || graphic===2)) {
+      // Share the clearance between the sleeve and the torso. Only move
+      // the arm halfway out of the overlap, leaving the shoulder anchored.
+      const seam=half*(graphic===2 ? 1.02 : 1.12);
+      arms={...arms,hands:arms.hands.map(hand=>{
+        const inner=Math.min(hand.elbow.left,hand.cuff.left);
+        const ease=pixel ? Math.max(0,Math.round((seam+15-inner)/2))
+          : Math.min(12,Math.max(0,Math.round((seam+10-inner)*.55)));
+        return {...hand,ease};
+      })};
+    }
     const drawArms = (sleeved, front=false) => {
-      for (const {side,wrist} of arms.hands) {
+      for (const {side,wrist,ease=0} of arms.hands) {
         const x=side<0 ? 0 : cx;
+        const dest=x+side*ease;
         const y=!hasTop ? waist-arms.start : sleeved ? Math.max(0,wrist-8-arms.start) : 0;
         const width=side<0 ? cx : base.width-cx;
-        if (hasTop && !sleeved && !front) {
+        if (hasTop && !sleeved && (!front || exposedPixelArms)) {
           // Continue the original arm colours and contour under short sleeves.
-          const start=Math.round(join+(layers.top ? (top===10 ? 36 : dress ? 39 : 45) : [10,11].includes(top) ? 40 : 54)*torsoLength);
-          target.drawImage(arms.layer,x,0,width,1,x,start,width,arms.start-start);
+          const bare=top===10;
+          const sleeveEnd=layers.top ? (top===10 ? 36 : dress ? 39 : 45) : bare ? 40 : exposedPixelArms ? 60 : 54;
+          const start=Math.round(join+sleeveEnd*torsoLength);
+          target.drawImage(arms.layer,x,0,width,1,dest,start,width,arms.start-start);
         }
         const height=arms.layer.height-y;
-        target.drawImage(arms.layer,x,y,width,height,x,arms.start+y,width,height);
+        target.drawImage(arms.layer,x,y,width,height,dest,arms.start+y,width,height);
       }
     };
     // Fit the centre panel to the body and the outer fabric to each wrist.
@@ -1088,7 +1194,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
     const illustratedTop = art => {
       const sleeve=longSleeves;
       const widthFactor=[1.64,1.55,1.55,1.59,1.96,1.78,1.63,1.69,1.62,1.65,1.02,1.55][top];
-      const reach=Math.max(...arms.hands.map(hand=>hand.elbow.right));
+      const reach=Math.max(...arms.hands.map(hand=>hand.elbow.right+(hand.ease||0)));
       const radius=Math.round(Math.max(half*widthFactor,dress ? reach*1.4 : top===10 ? 0 : reach+7));
       const drop=graphic===2
         ? [.17,.085,.11,.08,.06,.15,.085,.075,.05,.08,.23,.12][top]
@@ -1305,7 +1411,10 @@ function drawLook(canvas, model, focus, head, layers={}) {
     if (!hasTop && !hasBottom && !hasShoes) {
       stock(join,base.height);
     } else {
-      const drawShoes = () => layers.shoes ? illustratedShoes(layers.shoes) : place(ankle,418,(878-ankle)/42,footwear);
+      // The heavier pixel soles take up one more grid row than the sneakers.
+      // Keep the ankle fixed when fitting both types to the same baseline.
+      const soleY=pixel && shoes!==2 && shoes!==9 ? 873 : 878;
+      const drawShoes = () => layers.shoes ? illustratedShoes(layers.shoes) : place(ankle,418,(soleY-ankle)/42,footwear);
       if (!hasShoes) stock(hasBottom || dress ? shoeStart : ankle,base.height);
       else if (shoes !== 4) drawShoes();
       // The waist belongs behind both garments, including the original trousers.
@@ -1337,10 +1446,12 @@ function drawLook(canvas, model, focus, head, layers={}) {
       }
       if (hasTop) {
         if (dress) skirtY = 152+(waist+(ankle-waist)*.46-join)/torsoLength;
-        drawArms(longSleeves);
+        // Draw exposed pixel forearms over the side seam, directly below
+        // the sleeve hem.
+        if (!exposedPixelArms) drawArms(longSleeves);
         if (layers.top) illustratedTop(layers.top);
         else place(join,152,torsoLength,upper);
-        if (dress) drawArms(false,true);
+        if (dress || exposedPixelArms) drawArms(false,true);
       } else if (hasBottom) {
         stock(join,waist);
         drawArms(false);
