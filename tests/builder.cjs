@@ -508,27 +508,22 @@ async function checkCraftStyles(page) {
   assert.deepEqual(results,[]);
 }
 
-async function checkStyleGallery(page) {
-  await page.click('[data-category-key="graphic"]');
-  await page.click(".compare-styles");
-  const gallery = page.locator("#styleGallery");
-  const cards = gallery.locator("#stylePairs button");
-  assert.equal(await cards.count(),14);
-  await page.goBack();
-  await gallery.waitFor({state:"hidden"});
-  assert.equal(await page.evaluate(()=>state.selections.graphic),null);
-  await page.goForward();
-  await gallery.waitFor();
-  for (let i=0;i<14;i++) {
-    if (i) await page.click(".compare-styles");
-    const button=cards.nth(i);
-    const sample=await button.locator("canvas").evaluate(async c=>(await c.ready).toDataURL());
-    await button.click();
-    await gallery.waitFor({state:"hidden"});
-    const applied=await page.locator("#mainPreview canvas").evaluate(async c=>(await c.ready).toDataURL());
-    assert.ok(sample===applied,"Wrong gallery preview "+i);
-    assert.deepEqual(await page.evaluate(()=>[state.selections.graphic,state.selections.gender]),
-      [Math.floor(i/2),1-i%2]);
+async function checkStyleChoices(page) {
+  for (const gender of [0,1]) {
+    await page.click('[data-category-key="gender"]');
+    await page.locator("#thumbGrid button").nth(gender+1).click();
+    await page.click('[data-category-key="graphic"]');
+    const choices=page.locator("#thumbGrid button");
+    // Only the reset button and the seven styles belong in this list.
+    assert.equal(await choices.count(),8);
+    for (let i=0;i<7;i++) {
+      const card=choices.nth(i+1);
+      const sample=await card.locator("canvas").evaluate(async c=>(await c.ready).toDataURL());
+      await card.click();
+      const applied=await page.locator("#mainPreview canvas").evaluate(async c=>(await c.ready).toDataURL());
+      assert.ok(sample===applied,"Wrong style preview "+i);
+      assert.deepEqual(await page.evaluate(()=>[state.selections.graphic,state.selections.gender]),[i,gender]);
+    }
   }
   await page.click("#resetAll");
 }
@@ -614,7 +609,7 @@ async function main() {
     await checkWaistband(page);
     await checkStyleProportions(page);
     await checkCraftStyles(page);
-    await checkStyleGallery(page);
+    await checkStyleChoices(page);
     await checkDressSelection(page);
     await checkBuilder(page);
     await page.addInitScript(() => {

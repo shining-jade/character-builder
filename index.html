@@ -366,29 +366,6 @@
       color: var(--teal-dark);
       font-size: .79rem;
     }
-    .compare-styles {
-      background:var(--teal-soft, #eaf9f6); color:var(--teal-dark);
-      display:grid; align-content:center; justify-items:center; gap:10px;
-      border:1px solid var(--teal); border-radius:12px; min-height:150px;
-      font-size:.94rem; font-weight:800; cursor:pointer;
-    }
-    .compare-styles span { display:flex; justify-content:center; }
-    .compare-styles canvas { width:54%; margin:0 -6%; }
-    #styleGallery {
-      width:min(810px,94vw); max-height:88dvh; border:none; border-radius:18px;
-      background:#f4f7f7; padding:0; color:var(--ink); overscroll-behavior:contain;
-    }
-    #styleGallery::backdrop { background:#14253799; }
-    #styleGallery header { position:sticky; top:0; background:white; padding:16px; z-index:1; }
-    #styleGallery h2 { margin:0; font-size:1.1rem; }
-    #styleGallery p { margin:5px 0 0; font-size:.88rem; color:var(--muted); }
-    #styleGallery .icon-btn { float:right; }
-    #stylePairs { display:grid; gap:12px; padding:12px; grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr)); }
-    #stylePairs section { display:grid; gap:6px; padding:12px; background:white; border-radius:12px; text-align:center; grid-template-columns:repeat(2,minmax(0,1fr)); }
-    #stylePairs h3 { margin:0; font-size:1rem; grid-column:1/-1; }
-    #stylePairs button { background:white; color:var(--teal-dark); font-size:.9rem; font-weight:700; padding:0 0 9px; cursor:pointer; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
-    #stylePairs button:hover { border-color:var(--teal); }
-    #stylePairs canvas { display:block; width:100%; height:auto; }
     @media (max-width: 520px) {
       .thumb-grid[data-view="graphic"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
       .stage:has([data-view="graphic"]) .detail-card { display: none; }
@@ -1317,15 +1294,6 @@
       </div>
     </div>
 
-    <dialog id="styleGallery" aria-labelledby="styleGalleryTitle">
-      <header>
-        <button type="button" class="icon-btn" aria-label="닫기">×</button>
-        <h2 id="styleGalleryTitle">그림체별 남녀 코디</h2>
-        <p>원하는 캐릭터를 누르면 현재 외형과 의상이 해당 시안으로 바뀝니다.</p>
-      </header>
-      <div id="stylePairs"></div>
-    </dialog>
-
     <nav class="workflow" aria-label="캐릭터 만들기 단계">
       <button type="button" id="baseStep" aria-pressed="true"><b>1</b>기본 캐릭터 만들기</button>
       <button type="button" id="variationStep" aria-pressed="false"><b>2</b>표정·동작 바꾸기</button>
@@ -1912,7 +1880,6 @@
     const openSampleModal = document.querySelector("#openSampleModal");
     const closeSampleModal = document.querySelector("#closeSampleModal");
     const sampleModal = document.querySelector("#sampleModal");
-    const styleGallery = document.querySelector("#styleGallery");
     const sampleModalCopy = document.querySelector("#sampleModalCopy");
     const resultResizer = document.querySelector("#resultResizer");
     const mobileBackToCategories = document.querySelector("#mobileBackToCategories");
@@ -1969,13 +1936,10 @@
       render();
     });
 
-    styleGallery.querySelector("button").onclick=()=>history.back();
-    styleGallery.oncancel=event=>{event.preventDefault(); history.back();};
-
     // History stores views, never a copy of the user's choices or uploaded image.
     function currentView() {
       return { builder: 1, mobilePanel, activeCategory, varying, format,
-        gallery:styleGallery.open, sample: sampleModal.classList.contains("open"), scroll: window.scrollY };
+        sample: sampleModal.classList.contains("open"), scroll: window.scrollY };
     }
 
     function navigate(change, result = false) {
@@ -1984,7 +1948,7 @@
       history.replaceState({ ...entry, ...previous }, "");
       change();
       const view = currentView();
-      const same = ["mobilePanel", "activeCategory", "varying", "format", "sample", "gallery"]
+      const same = ["mobilePanel", "activeCategory", "varying", "format", "sample"]
         .every(key => view[key] === previous[key]) && !!entry?.result === result;
       if (same) return;
       const depth = view.mobilePanel === "options" && !view.varying
@@ -1998,8 +1962,6 @@
       mobilePanel = view.mobilePanel;
       format = view.format;
       sampleModal.classList.toggle("open", view.sample);
-      if (view.gallery) showStyleGallery();
-      else styleGallery.close();
       switchStep(view.varying);
       updateMobilePanel();
       if (view.result) document.querySelector(".result").scrollIntoView({block:"start"});
@@ -2547,42 +2509,6 @@
       }
     }
 
-    function sampleOutfit(graphic,gender) {
-      return {...defaultSelections,graphic,gender,age:1,hair:gender?4:0,
-        top:9,topColor:4,bottom:0,bottomColor:9,shoes:0,shoesColor:0};
-    }
-
-    function sampleFigure(index,gender) {
-      const model=outfitModel(sampleOutfit(graphicIds[index],gender));
-      return outfitPreview(model,"",getCategory("graphic").options[index][0]+(gender?" 여성":" 남성"));
-    }
-
-    function showStyleGallery() {
-      const pairs=document.querySelector("#stylePairs");
-      if (!pairs.childElementCount) {
-        getCategory("graphic").options.forEach(([name],index)=>{
-          const pair=document.createElement("section");
-          const title=document.createElement("h3");
-          title.textContent=name;
-          pair.append(title);
-          for (const gender of [1,0]) {
-            const button=document.createElement("button");
-            button.type="button";
-            button.append(sampleFigure(index,gender),gender?"여성 적용":"남성 적용");
-            button.onclick=()=>{
-              state.selections=sampleOutfit(index,gender);
-              saveState();
-              history.back();
-            };
-            pair.append(button);
-          }
-          pairs.append(pair);
-        });
-      }
-      if (!styleGallery.open) styleGallery.showModal();
-      styleGallery.scrollTop=0;
-    }
-
     function renderThumbs(category) {
       thumbGrid.innerHTML = "";
       thumbGrid.dataset.view = category.key === "graphic" ? "graphic"
@@ -2639,18 +2565,6 @@
         });
         thumbGrid.appendChild(button);
       });
-      if (category.key==="graphic") {
-        const compare=document.createElement("button");
-        compare.type="button";
-        compare.className="compare-styles";
-        compare.setAttribute("aria-haspopup","dialog");
-        const examples=document.createElement("span");
-        examples.setAttribute("aria-hidden","true");
-        examples.append(sampleFigure(1,1),sampleFigure(6,0));
-        compare.append(examples,"남녀 코디 보기");
-        compare.onclick=()=>navigate(showStyleGallery);
-        thumbGrid.append(compare);
-      }
     }
 
     function renderPrompts() {
