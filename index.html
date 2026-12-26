@@ -1426,7 +1426,7 @@
     </main>
   </div>
 
-  <script src="wardrobe.js?v=figure-16"></script>
+  <script src="wardrobe.js?v=figure-17"></script>
   <script>
     const transparentEn = "Export a PNG with a fully transparent background (alpha channel). Keep the character, clothing and props opaque, including white details. Leave clear margins around the silhouette. Do not draw a backdrop, checkerboard, floor or cast shadow.";
     const transparentKo = "투명 배경 PNG로 출력하세요. 배경은 알파값 0으로 비우고 캐릭터와 의상, 소품의 흰색 부분도 불투명하게 유지하세요. 윤곽 주위에 투명 여백을 두고 배경 무늬, 체크무늬, 바닥과 바닥 그림자는 그리지 마세요.";
@@ -1471,7 +1471,7 @@
         template: "Redraw this same character in {value}, same outfit and pose, no text." + " " + transparentEn,
         options: [
           ["피규어", "3D figurine style, soft studio lighting", "graphic_3d.png", "부드러운 스튜디오 조명의 피규어 스타일"],
-          ["3D 애니메이션", "stylized 3D animated character with softly rounded cheeks, large expressive brown eyes with small catchlights, defined arched brows, a small button nose, a gentle closed-mouth smile and soft matte studio shading", "graphic_3danim.png", "둥근 볼과 또렷한 갈색 눈, 부드러운 미소가 특징인 3D 애니메이션 스타일"],
+          ["3D 애니메이션", "stylized 3D animated character, big expressive eyes, glossy", "graphic_3danim.png", "크고 표현력 있는 눈의 3D 애니메이션 스타일"],
           ["한국 웹툰", "Korean webtoon style, clean lineart, soft cel shading", "graphic_webtoon.png", "깔끔한 선과 셀 채색이 있는 웹툰 스타일"],
           ["플랫 카툰", "flat cartoon style, bold clean outline, bright colors", "graphic_flat.png", "굵은 외곽선과 밝은 색의 플랫 카툰"],
           ["손그림 수채화", "hand-drawn watercolor illustration, soft pencil lines", "graphic_water.png", "연필선과 수채 질감이 있는 손그림"],
@@ -2296,28 +2296,6 @@
     // Adjust full-body examples at display time. Compositing still uses
     // the unscaled source files so the same adjustment is applied only once.
     function figureExample(path, alt = "") {
-      // Keep the same animation face in option tiles and copied examples.
-      const portrait = /^assets\/options\/(hair|haircolor|face|glasses)\/1-([mf])-(\d+)\.webp$/.exec(path);
-      if (portrait) {
-        const [,key,sex,index]=portrait;
-        const model=outfitModel({graphic:1,gender:Number(sex==="f"),[key]:Number(index)});
-        const canvas=document.createElement("canvas");
-        canvas.className="option-image";
-        canvas.width=canvas.height=384;
-        canvas.setAttribute("role","img");
-        canvas.setAttribute("aria-label",alt);
-        canvas.ready=outfitPreview(model).ready.then(preview=>{
-          if (!preview) {
-            canvas.replaceWith(rawOptionImage(path,alt));
-            return null;
-          }
-          const {cx,outCrown,headHeight}=figureLandmarks(model);
-          const size=Math.round(headHeight*1.65);
-          canvas.getContext("2d").drawImage(preview,cx-size/2,outCrown-15,size,size,0,0,384,384);
-          return canvas;
-        });
-        return canvas;
-      }
       const match = /^assets\/options\/(people|body)\/(\d+)-([mf])-(\d+)\.webp$/.exec(path);
       if (!match) return null;
       const [, group, style, sex, option] = match;
@@ -2430,9 +2408,8 @@
         : graphic===0 ? loadImage("assets/options/proportion/figurine-"+(gender ? "f" : "m")+".webp")
             .then(image=>registeredFigure(model,image))
         : null;
-      const animation = graphic===1 && loadImage("assets/options/animation/"+(gender ? "f" : "m")+"-"+age+".webp");
-      const ready = Promise.all([loadImage(personPath(model)), path && loadImage(path), base, animation])
-        .then(([image, style, build, head]) => portraitLayer(model, image, style, cut, build || image, head));
+      const ready = Promise.all([loadImage(personPath(model)), path && loadImage(path), base])
+        .then(([image, style, build]) => portraitLayer(model, image, style, cut, build || image));
       lastPortrait = {id, ready};
       return ready;
     }

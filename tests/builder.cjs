@@ -62,20 +62,17 @@ async function checkOriginalArtwork(page) {
           failures.push({ ...identity, error:"Footwear changed" });
         }
         if (age === 1 && gender === 1 && (graphic === 1 || graphic === 4)) {
-          // Compare tinting with the current portrait, including the
-          // animation head which is independent of the body source.
-          const plain=(await fittedHead(outfitModel(identity))).layer;
-          const pixelsRaw=plain.getContext("2d").getImageData(0,0,plain.width,plain.height).data;
+          const pixelsRaw = raw.getContext("2d").getImageData(0,0,raw.width,neck).data;
           for (const haircolor of [1,7]) {
             const {layer, eyeX, eyeY, eyeGap} = await fittedHead(outfitModel({...identity, haircolor}));
-            const data = layer.getContext("2d").getImageData(0,0,layer.width,layer.height).data;
+            const data = layer.getContext("2d").getImageData(0,0,layer.width,neck).data;
             let darkHair = 0;
             for (let y=crown; y<layer.height; y++) {
               for (let x=0; x<layer.width; x++) {
                 const i = (y*layer.width+x)*4;
                 const dx = Math.abs(x-eyeX)/eyeGap, dy = (y-eyeY)/eyeGap;
                 // Sample the crown and the shaded locks behind both ears.
-                if ((dy < -2.65 || (dx>1.5 && dy>1.5)) && data[i+3]>180 && data[i]<85) darkHair++;
+                if ((dy < -2.65 || (dx>1.5 && dy>1.5)) && data[i]<85) darkHair++;
                 if (Math.abs(dx-1)<.25 && Math.abs(dy)<.25 && data[i]!==pixelsRaw[i]) {
                   failures.push({ ...identity, haircolor, error:"Eye recoloured" });
                   return failures;
@@ -95,8 +92,7 @@ async function checkOriginalArtwork(page) {
             failures.push({ ...identity, options, start, end });
           }
         };
-        // The new female animation locks reach below the neckline.
-        await check({haircolor:1}, outNeck+(graphic===1 && gender===1 ? 48 : 0));
+        await check({haircolor:1}, outNeck);
         if (age === 1) {
           await check({glasses:0}, 0);
           await check({glasses:1}, outNeck);
@@ -159,48 +155,21 @@ async function checkChinHeight(page) {
 async function checkAnimationTint(page) {
   const samples = await page.evaluate(async () => {
     const results = [];
-    // Sample skin relative to the eyes on the source portrait, before fitting.
-    for (const [area, gender, hair, u, v] of [
-      ["forehead", 0, null, 0, -2.65],
-      ["ear", 1, 2, -2.73, .92]
-    ]) {
-      for (const haircolor of [null, 0, 1]) {
-        const h = await fittedHead(outfitModel({ graphic:1, gender, age:6, hair, haircolor }));
-        const x = Math.round((h.eyeX - h.left + u*h.eyeGap)/h.sx);
-        const y = Math.round(h.eyeY - h.top + v*h.eyeGap/h.sx);
-        const [r, g, b, a] = h.layer.getContext("2d").getImageData(x,y,1,1).data;
-        results.push({ area, haircolor, r, g, b, a });
-      }
+    for (const haircolor of [null, 0, 1]) {
+      const h = await fittedHead(outfitModel({ graphic:1, gender:1, age:6, hair:2, haircolor }));
+      // Sample the ear on the curly hairstyle relative to the eyes.
+      const x = Math.round((h.eyeX - h.left - 2.73*h.eyeGap)/h.sx);
+      const y = Math.round(h.eyeY - h.top + .92*h.eyeGap/h.sx);
+      const [r, g, b, a] = h.layer.getContext("2d").getImageData(x,y,1,1).data;
+      results.push({ haircolor, r, g, b, a });
     }
     return results;
   });
   for (const sample of samples) {
-    const original = samples.find(s => s.area === sample.area && s.haircolor === null);
     assert.ok(sample.a > 220 && sample.r - sample.b > 45 &&
-      ["r", "g", "b"].every(c => Math.abs(sample[c] - original[c]) < 10),
-      "Hair dye reached skin " + JSON.stringify(sample));
+      ["r", "g", "b"].every(c => Math.abs(sample[c] - samples[0][c]) < 10),
+      "Hair dye reached ear " + JSON.stringify(sample));
   }
-}
-
-async function checkPortraitFallback(page) {
-  const path = "assets/options/hair/1-f-2.webp";
-  const block = route => route.abort();
-  await page.route("**/animation/*", block);
-  try {
-    const fallback = await page.evaluate(async path => {
-      const box = document.createElement("div");
-      const tile = figureExample(path, "hair");
-      box.append(tile);
-      await tile.ready;
-      const img = box.querySelector("img");
-      await img.decode();
-      return [img.getAttribute("src"), img.alt];
-    }, path);
-    assert.deepEqual(fallback, [path, "hair"]);
-  } finally {
-    await page.unroute("**/animation/*", block);
-  }
-  assert.ok(await page.evaluate(async path => !!(await figureExample(path).ready), path));
 }
 
 async function checkFittingSeams(page) {
@@ -563,7 +532,6 @@ async function main() {
     await checkChinHeight(page);
     await checkOriginalArtwork(page);
     await checkAnimationTint(page);
-    await checkPortraitFallback(page);
     await checkFittingSeams(page);
     await checkDressingLayers(page);
     await checkPixelArms(page);

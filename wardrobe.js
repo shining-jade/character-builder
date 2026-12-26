@@ -176,21 +176,12 @@ function fitProportions(canvas, model, head) {
   return canvas;
 }
 
-// Native 443px portrait tiles: centre, pupil height, half pupil spacing,
-// hair crown, chin. Fit them to the existing body without rescaling clothes.
-const animationPoints=[
-  [[229,240,52,15,381],[229,237,52,12,387],[230,236,52,8,389],[229,235,52,5,394],
-   [229,234,52,3,402],[230,234,52,6,402],[231,234,52,8,403]],
-  [[226,221,51,26,345],[228,221,51,26,345],[229,220,51,26,347],[227,220,51,26,347],
-   [228,220,51,26,356],[229,220,51,26,356],[230,220,51,26,357]]
-];
-
-function portraitLayer(model, image, hair, cut, base = image, animation = null) {
+function portraitLayer(model, image, hair, cut, base = image) {
   const { graphic, gender, age, haircolor, face } = model;
   const row = graphic * 2 + gender;
   const [ages, styles] = portraitPoints[row];
   const [ax, ay, ad] = ages[age];
-  let [x, y, d] = hair ? styles[model.hair] : ages[age];
+  const [x, y, d] = hair ? styles[model.hair] : ages[age];
   const source = hair || image;
   const size = source.width / 252;
   const flat = graphic === 3;
@@ -200,32 +191,9 @@ function portraitLayer(model, image, hair, cut, base = image, animation = null) 
   const stretch = [1,1.07,1.12,.94][face] ?? 1;
   const layer = document.createElement("canvas");
   layer.width = source.width;
-  const locks=animation && !hair && gender===1;
-  layer.height = hair ? source.height : portraitEnd+(locks ? 48 : 0);
+  layer.height = hair ? source.height : portraitEnd;
   const c = layer.getContext("2d",{willReadFrequently:true});
-  const points=animation && animationPoints[gender][age];
-  if (animation && !hair) {
-    const [mx,my,gap,crown,chin]=points;
-    const ratio=(portraitBounds[row][0][age]-cut[2])/(chin-crown);
-    x=cut[0]/size;
-    y=(cut[2]+(my-crown)*ratio)/size;
-    d=gap*ratio/size;
-    c.imageSmoothingQuality="high";
-    c.drawImage(animation,cut[0]-mx*ratio,cut[2]-crown*ratio,animation.width*ratio,animation.height*ratio);
-    if (locks) {
-      // Let the hair tips overlap the collar, but never the neck stub.
-      const inner=Math.round(34*ratio);
-      const edge=Math.round(53*ratio);
-      // Continue the inner locks through the wedge left by the flared
-      // neck, so the white background cannot show through above a collar.
-      for (const side of [-1,1]) {
-        const start=cut[0]+(side<0 ? -edge : inner);
-        c.drawImage(layer,cut[0]+side*edge,portraitEnd,1,layer.height-portraitEnd,
-          start,portraitEnd,edge-inner,layer.height-portraitEnd);
-      }
-      c.clearRect(cut[0]-inner,portraitEnd,inner*2,layer.height);
-    }
-  } else c.drawImage(source,0,0);
+  c.drawImage(source,0,0);
   // The hairstyle art already has the default young adult face. Keep its
   // original linework on graphic styles with hard edges.
   const compact = flat || pixel;
@@ -239,13 +207,7 @@ function portraitLayer(model, image, hair, cut, base = image, animation = null) 
     // Keep the hairstyle portrait's jaw and fringe. Flat and pixel faces have
     // a shorter distance from the pupils to the chin than rendered faces.
     if (flat) f.scale(1, gender ? 1.15 : 1.08);
-    if (animation) {
-      const [mx,my,gap,,chin]=points;
-      const jaw=portraitBounds[row][1][model.hair][1];
-      const sy=(jaw-y*size)/(d*size*(chin-my));
-      const sx=(gender ? 1.09 : 1.04)/gap;
-      f.drawImage(animation,-mx*sx,-my*sy,animation.width*sx,animation.height*sy);
-    } else f.drawImage(image,-ax/ad,-ay/ad,252/ad,252*image.height/image.width/ad);
+    f.drawImage(image,-ax/ad,-ay/ad,252/ad,252*image.height/image.width/ad);
     f.globalCompositeOperation = "destination-in";
     if (compact) {
       // Keep a level upper edge above both eyes and curve in under the smile.
@@ -258,14 +220,6 @@ function portraitLayer(model, image, hair, cut, base = image, animation = null) 
       f.fillStyle = "white";
       if (flat) f.filter = "blur(2px)";
       f.fill();
-    } else if (animation) {
-      // Blend around the whole brow, eyes and mouth inside the hairstyle.
-      f.scale(1,1.15);
-      const mask=f.createRadialGradient(0,.35,1.61,0,.35,2.12);
-      mask.addColorStop(0,"white");
-      mask.addColorStop(1,"transparent");
-      f.fillStyle=mask;
-      f.fillRect(-4,-4,8,8);
     } else {
       f.translate(0,.54);
       f.scale(2.04,1.82);
@@ -284,7 +238,7 @@ function portraitLayer(model, image, hair, cut, base = image, animation = null) 
   const palette = [[32,29,36],[232,189,106],[121,72,48],[69,43,38],
     [176,117,76],[199,124,54],[122,108,105],[204,191,161]];
   const tint = palette[haircolor] || (hair && age >= 4 ? [[123,116,115],[175,172,169],[218,214,207]][age-4] : null);
-  const long = locks || hair && ([3,4,5,6,7].includes(model.hair) || (gender && [1,2].includes(model.hair)));
+  const long = hair && ([3,4,5,6,7].includes(model.hair) || (gender && [1,2].includes(model.hair)));
   if (hair || tint) {
     const pixels = c.getImageData(0,0,layer.width,layer.height);
     const buf = pixels.data;
@@ -303,7 +257,7 @@ function portraitLayer(model, image, hair, cut, base = image, animation = null) 
     // Dark roots and the hair behind the ears are part of the hair mass in
     // shaded styles. Keep the ink outlines in flat cartoons and pixel art.
     const blonde = (haircolor === 1 || haircolor === 7) && !compact;
-    const shadeBase = grey ? [100,157,227][age-4] : animation && !hair ? 68 : [47,44,54,62,82,61][graphic];
+    const shadeBase = grey ? [100,157,227][age-4] : [47,44,54,62,82,61][graphic];
     for (let row=0;row<layer.height;row++) {
       const v = (row/size-y)/d;
       for (let col=0;col<layer.width;col++) {
@@ -311,7 +265,7 @@ function portraitLayer(model, image, hair, cut, base = image, animation = null) 
         const j = (row*layer.width+col)*4;
         const l = .26*buf[j]+.61*buf[j+1]+.13*buf[j+2];
         const below = row >= portraitEnd;
-        if (below && !locks) {
+        if (below) {
           // Only the hanging locks should overlap the garment.
           const minX = model.hair === 7 ? .8 : 1 + .42*clamp((row-portraitEnd)/(20*size));
           const edge = (layer.height-row)/size;
@@ -319,22 +273,18 @@ function portraitLayer(model, image, hair, cut, base = image, animation = null) 
           buf[j+3] = long && u>minX && l<192 && hasVolume(j) ? 255*clamp((192-l)/83)*end : 0;
           if (!buf[j+3]) continue;
         }
-        if (!tint || !buf[j+3]) continue;
+        if (!tint) continue;
         if (flat && v>-.58 && v<1.78 && u<1.57) continue;
         // Pale brown brushstrokes at the parting can be as warm as skin.
         // Feather the forehead protection so they do not leave a hard stripe.
         const warm = buf[j]-buf[j+2]>(grey ? 26 : 34);
         let skin = warm && v > -2.6 && u < 2.7 && buf[j]>160 ? 1 : 0;
-        if (animation) {
-          // Shadowed ears are much darker than the cheeks. Use warmth to
-          // separate them from the hair, including at a receding hairline.
+        if (graphic === 1 && hair) {
+          // Protect shaded ears when tinting the selected hairstyle.
           const warmth=buf[j]-buf[j+2];
           const ear=clamp((v+.48)*3)*clamp((1.95-v)*3)*clamp((u-1.6)*3);
-          const part=locks ? .59*u : 0;
-          const forehead=clamp((v+(grey ? 3.35 : 2.68)-part)*4);
-          const shadow=clamp((buf[j]-(hair ? 78 : 105))/44);
-          skin=clamp((warmth-(hair ? 35 : 40)+ear*6)/15)*shadow*forehead;
-          if (!hair && !gender) skin=Math.max(skin,clamp((v-.05)*5));
+          const forehead=clamp((v+(grey ? 3.35 : 2.68))*4);
+          skin=clamp((warmth-35+ear*6)/15)*clamp((buf[j]-78)/44)*forehead;
           if (v>1.1 && u<.76 && buf[j]>100) skin=1;
           if (below) skin=0;
         }
@@ -349,12 +299,11 @@ function portraitLayer(model, image, hair, cut, base = image, animation = null) 
           : compact ? clamp((l-14)/27) : clamp((l-8)/28);
         let mix = highlights * shadows * (1-skin);
         if (!mix) continue;
-        if (!flat && !(locks && v>2.25)) {
+        if (!flat) {
           // Feather around each eye and the mouth so bangs and side locks
           // can take the tint all the way to the edge of the face.
           const brow = !hair && (graphic<2 || (blonde && graphic===4)) ? 1.24 : .95;
-          const eye = animation ? ((u-1)/.88)**2 + ((v+.42)/1.09)**2
-            : ((u-1)/.64)**2 + ((v+.22)/brow)**2;
+          const eye = ((u-1)/.64)**2 + ((v+.22)/brow)**2;
           const lowerFace = (u/1.4)**2 + ((v-.94)/1.45)**2;
           mix *= clamp((Math.min(eye, lowerFace)-.75)/.85);
         }
