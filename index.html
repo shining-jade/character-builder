@@ -348,6 +348,28 @@
     .thumb-grid[data-view="body"] .thumb {
       grid-template-rows: 138px auto;
     }
+    .thumb-grid[data-view="graphic"] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .thumb-grid[data-view="graphic"] .thumb:not(.reset-thumb) {
+      grid-template-rows: 158px auto;
+      padding: 5px;
+      gap: 4px;
+    }
+    .thumb-grid[data-view="graphic"] .reset-thumb {
+      grid-column: 1 / -1;
+      min-height: 38px;
+    }
+    .thumb-grid[data-view="graphic"] small {
+      display: block;
+      margin-top: 3px;
+      color: var(--teal-dark);
+      font-size: .79rem;
+    }
+    @media (max-width: 520px) {
+      .thumb-grid[data-view="graphic"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .stage:has([data-view="graphic"]) .detail-card { display: none; }
+    }
     .thumb-grid[data-view="portrait"] .thumb {
       grid-template-rows: 108px auto;
     }
@@ -1404,7 +1426,7 @@
     </main>
   </div>
 
-  <script src="wardrobe.js?v=figure-11"></script>
+  <script src="wardrobe.js?v=figure-13"></script>
   <script>
     const transparentEn = "Export a PNG with a fully transparent background (alpha channel). Keep the character, clothing and props opaque, including white details. Leave clear margins around the silhouette. Do not draw a backdrop, checkerboard, floor or cast shadow.";
     const transparentKo = "투명 배경 PNG로 출력하세요. 배경은 알파값 0으로 비우고 캐릭터와 의상, 소품의 흰색 부분도 불투명하게 유지하세요. 윤곽 주위에 투명 여백을 두고 배경 무늬, 체크무늬, 바닥과 바닥 그림자는 그리지 마세요.";
@@ -1445,7 +1467,7 @@
         label: "그래픽 종류",
         folder: "graphic",
         rule: "스타일만 다시 그리기",
-        desc: "그림체를 고르면 성별과 나이, 체형, 얼굴, 머리, 안경 예시가 함께 바뀌어요.",
+        desc: "그림체를 고르면 신체 비율이 자동으로 맞춰져요. 선택한 체형과 코디는 유지돼요.",
         template: "Redraw this same character in {value}, same outfit and pose, no text." + " " + transparentEn,
         options: [
           ["피규어", "3D figurine style, soft studio lighting", "graphic_3d.png", "부드러운 스튜디오 조명의 피규어 스타일"],
@@ -2206,8 +2228,8 @@
         optionDesc.textContent = option?.desc || "아래에서 원하는 옵션을 골라 보세요.";
         englishValue.textContent = option?.en || "";
         changeRule.textContent = "선택한 외형과 코디를 조합한 미리보기예요. 고른 항목만 프롬프트에 들어가요.";
-        document.querySelector("#identityPreview").hidden = !option;
-        if (option) {
+        document.querySelector("#identityPreview").hidden = !option || category.key==="graphic";
+        if (option && category.key!=="graphic") {
           document.querySelector("#identityImage").replaceChildren(optionImage(option.path, option.ko));
           document.querySelector("#identityCaption").textContent = category.label + " 예시";
         }
@@ -2382,8 +2404,11 @@
       if (lastPortrait?.id === id) return lastPortrait.ready;
       const path = hair == null ? "" : optionPath("hair", hair, model);
       const cut = fittingCuts[graphic * 2 + gender][age];
-      const ready = Promise.all([loadImage(personPath(model)), path && loadImage(path),
-        body && loadImage(optionPath("body", body, model))])
+      const base = body ? loadImage(optionPath("body", body, model))
+        : graphic===0 ? loadImage("assets/options/proportion/figurine-"+(gender ? "f" : "m")+".webp")
+            .then(image=>registeredFigure(model,image))
+        : null;
+      const ready = Promise.all([loadImage(personPath(model)), path && loadImage(path), base])
         .then(([image, style, build]) => portraitLayer(model, image, style, cut, build || image));
       lastPortrait = {id, ready};
       return ready;
@@ -2453,7 +2478,10 @@
 
     function renderThumbs(category) {
       thumbGrid.innerHTML = "";
-      thumbGrid.dataset.view = clothingKeys.includes(category.key) ? "clothes" : identityKeys.includes(category.key) || category.key === "body" ? "body" : illustrationKeys.includes(category.key) ? "portrait" : "standard";
+      thumbGrid.dataset.view = category.key === "graphic" ? "graphic"
+        : clothingKeys.includes(category.key) ? "clothes"
+        : identityKeys.includes(category.key) || category.key === "body" ? "body"
+        : illustrationKeys.includes(category.key) ? "portrait" : "standard";
       const resetButton = document.createElement("button");
       resetButton.type = "button";
       resetButton.className = `thumb reset-thumb${getSelected(category) ? "" : " active"}`;
@@ -2480,11 +2508,18 @@
             dot.style.background = option.swatch;
             media.append(dot);
           }
+        } else if (category.key === "graphic" && hasLook()) {
+          media.append(outfitPreview(outfitModel({graphic:index}), "", option.ko));
         } else media.appendChild(optionImage(option.path));
         button.setAttribute("aria-pressed", String(index === selectedIndex(category)));
 
         const label = document.createElement("span");
         label.textContent = option.ko;
+        if (category.key === "graphic") {
+          const ratio = document.createElement("small");
+          ratio.textContent = figureProfiles[index].ratio + "등신";
+          label.append(ratio);
+        }
         button.append(media, label);
         button.addEventListener("click", () => {
           if (category.key === "top" && index === 4) {
@@ -2503,13 +2538,15 @@
       const entries = selectedEntries();
       renderReferenceList(entries);
       const graphicEntry = entries.find(({ category }) => category.key === "graphic");
+      const ratio = graphicEntry && figureProfiles[state.selections.graphic].ratio;
       const englishParts = buildEnglishParts(entries);
       const koreanParts = entries.map(({ category, option }) => `${category.label} ${option.ko}`);
       if (state.selections.body === 7) koreanParts.push("다리를 과장하지 않고 그림체에 맞는 균형 잡힌 비율");
       const constraintsEn = [
         graphicEntry ? "Apply this selected graphic style consistently to the face, hair, outfit, and all changed parts" : "",
         "one full-body character standing naturally with arms relaxed at the sides",
-        "friendly, compact proportions, about 3.3 heads tall, with a natural neck and shoulder line, short legs and slightly shorter arms, consistent linework and shading from face to shoes",
+        ratio ? `about ${ratio} heads tall, measuring one head from crown to chin and the full height from crown to soles` : "balanced proportions suited to the art style",
+        "a natural neck and shoulder line, hands ending just below the hips, balanced limbs, consistent linework and shading from face to shoes",
         "a gentle smile",
         "front view",
         "no text",
@@ -2520,7 +2557,8 @@
       const constraintsKo = [
         graphicEntry ? "표정, 머리, 의상 등 모든 선택 요소를 같은 그래픽 스타일로 통일" : "",
         "팔을 양옆에 편하게 내리고 자연스럽게 서 있는 전신 캐릭터 한 명",
-        "약 3.3등신의 아기자기하고 친근한 비율, 짧은 다리와 살짝 짧은 팔, 목에서 어깨까지 자연스럽게 이어지는 윤곽, 얼굴부터 신발까지 일관된 선과 명암",
+        ratio ? `머리 꼭대기부터 턱끝까지를 한 단위로 하여 발바닥까지 약 ${ratio}등신` : "그림체에 어울리는 균형 잡힌 신체 비율",
+        "자연스러운 목과 어깨선, 골반 바로 아래에 닿는 손끝, 균형 잡힌 팔다리, 얼굴부터 신발까지 일관된 선과 명암",
         "옅은 미소",
         "정면",
         "가운데 배치",

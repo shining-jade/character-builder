@@ -50,14 +50,15 @@ async function checkOriginalArtwork(page) {
         raw.getContext("2d", {willReadFrequently:true}).drawImage(source,0,0);
         const {outNeck, outCrown, outChin, outWaist, outHand, ankle, outAnkle, sole} = figureLandmarks(identity);
         const legRatio = (outAnkle-outWaist)/(outWaist-outNeck);
-        if (!(outChin<=outNeck && Math.abs((sole-outCrown)/(outChin-outCrown)-3.3) < .005) ||
-            legRatio<1 || legRatio>1.5 || outHand-outWaist>81 || sole>=source.height) {
+        const ratio=figureProfiles[graphic].ratio;
+        if (!(outChin<=outNeck && Math.abs((sole-outCrown)/ratio-(outChin-outCrown)) <= .5) ||
+            legRatio<1 || legRatio>1.5 || outHand-outWaist>92 || sole>=source.height) {
           failures.push({ ...identity, error:"Unexpected body proportions", legRatio });
         }
-        // Moving the shoe band must preserve the original size and colours.
+        // The new figurine uses its own shoes. Other styles retain the original pixels.
         const shoeHeight = Math.min(source.height-ankle,source.height-outAnkle);
         const shoes = pixels(original,outAnkle,outAnkle+shoeHeight);
-        if (pixels(raw,ankle,ankle+shoeHeight).some((v,i) => v !== shoes[i])) {
+        if (graphic!==0 && pixels(raw,ankle,ankle+shoeHeight).some((v,i) => v !== shoes[i])) {
           failures.push({ ...identity, error:"Footwear changed" });
         }
         if (age === 1 && gender === 1 && (graphic === 1 || graphic === 4)) {
@@ -131,17 +132,18 @@ async function checkChinHeight(page) {
           }
         }
         const heads = (bottom-top)/(outChin-top);
-        if (top<5 || bottom>=height-5 || !(Math.abs(heads-3.3)<.055))
+        const target=figureProfiles[graphic].ratio;
+        if (top<5 || bottom>=height-5 || !(Math.abs(heads-target)<.055))
           errors.push({...look,top,bottom,heads});
         // Independently locate the watercolour chin stroke below the mouth.
         if (graphic===4 && gender===1 && hair===1) {
           let chin, darkest = Infinity;
-          for (let y=top+200; y<top+240; y++) {
+          for (let y=outChin-12; y<outChin+12; y++) {
             let sum = 0;
             for (let x=cx-6;x<=cx+6;x++) sum+=data[4*(width*y+x)+1];
             if (sum<darkest) { darkest=sum; chin=y; }
           }
-          if (Math.abs((bottom-top)/(chin-top)-3.3)>.055) errors.push({...look,top,bottom,chin});
+          if (Math.abs((bottom-top)/(chin-top)-target)>.055) errors.push({...look,top,bottom,chin});
         }
       }
     }
@@ -201,7 +203,7 @@ async function checkDressingLayers(page) {
     const errors = [];
     for (let graphic=0; graphic<6; graphic++) for (let gender=0; gender<2; gender++) {
       const identity = {graphic,gender,age:2,body:0,hair:4,glasses:1};
-      const {cx,outChin,outWaist,outAnkle} = figureLandmarks(identity);
+      const {cx,outCrown,outChin,outWaist,outAnkle,sole} = figureLandmarks(identity);
       const render = async clothes => {
         const canvas = await outfitPreview(outfitModel({...identity,...clothes})).ready;
         return canvas.getContext("2d").getImageData(0,0,512,900).data;
@@ -209,15 +211,16 @@ async function checkDressingLayers(page) {
       const base = await render({});
       const look = {top:0,topColor:6,bottom:1,bottomColor:6};
       const dressed = await render(look);
+      const tee = await render({top:1,topColor:6,bottom:0,bottomColor:6});
       const boots = await render({...look,shoes:4,shoesColor:9});
       const sameRows = (a,b,end) => a.subarray(0,end*512*4).every((v,i)=>v===b[i]);
       if (!sameRows(base,dressed,outChin+1)) errors.push({graphic,gender,error:"Chin moved"});
       if (!sameRows(dressed,boots,outAnkle-85)) errors.push({graphic,gender,error:"Boots moved skirt"});
       // Measure the visible fingertips independently of the sleeve anchors.
       // Blue clothing keeps the skin sample clear of warm garment colours.
-      const fingers = (data,side) => {
+      const fingers = (data,side,end=outWaist+125) => {
         let last=0;
-        for (let y=outWaist;y<outWaist+125;y++) {
+        for (let y=outWaist;y<end;y++) {
           let hits=0;
           for (let dx=56;dx<=127;dx++) {
             const i=4*(y*512+cx+side*dx);
@@ -230,6 +233,9 @@ async function checkDressingLayers(page) {
       for (const side of [-1,1]) {
         const before=fingers(base,side), after=fingers(dressed,side);
         if (!before || Math.abs(before-after)>5) errors.push({graphic,gender,side,before,after});
+        // Only scan down to the ankles when jeans cover the entire leg.
+        const reach=(fingers(tee,side,outAnkle)-outCrown)/(sole-outCrown);
+        if (reach<.62 || reach>.67) errors.push({graphic,gender,side,reach});
       }
       if (!sameRows(base,await render({}),900)) errors.push({graphic,gender,error:"Reset failed"});
     }
@@ -242,7 +248,7 @@ async function checkGarmentArt(page) {
   const report = await page.evaluate(async () => {
     let checked=0;
     const errors=[];
-    for (const graphic of [0,1,4]) for (const part of ["top","bottom","shoes"]) {
+    for (const graphic of [0,1,2,4]) for (const part of ["top","bottom","shoes"]) {
       const key=part+"Color";
       for (const [index] of getCategory(part).options.entries()) {
         const selection={graphic,gender:1,age:2,[part]:index};
@@ -264,7 +270,11 @@ async function checkGarmentArt(page) {
             if (old[i]-next[i]>25) changed++;
           }
         }
-        if (moved || empty<100 || solid<1000 || changed<solid*.06)
+        // The plain watercolour tee used to leave most of its light
+        // brushstrokes undyed, including a band across both shoulders.
+        const plainTee=graphic===4 && part==="top" && index===1;
+        const minCoverage=plainTee ? .9 : .06;
+        if (moved || empty<100 || solid<1000 || changed<solid*minCoverage)
           errors.push({...selection,moved,solid,empty,changed});
         checked++;
       }
@@ -272,14 +282,14 @@ async function checkGarmentArt(page) {
     return {checked,errors};
   });
   assert.deepEqual(report.errors,[]);
-  assert.equal(report.checked,93);
-  console.log("Checked alpha and colour changes for 93 garment cutouts.");
+  assert.equal(report.checked,124);
+  console.log("Checked alpha and colour changes for 124 garment cutouts.");
 }
 
 async function checkWaistband(page) {
   const failures = await page.evaluate(async () => {
     const errors = [];
-    for (const graphic of [0,1,4]) for (const body of [0,2]) {
+    for (const graphic of [0,1,2,4]) for (const body of [0,2]) {
       const model=outfitModel({graphic,gender:1,age:2,body,top:11,topColor:6,bottom:1,bottomColor:2});
       const {cx,outWaist,waist,sourceNeck,outNeck}=figureLandmarks(model);
       const belt=waist-Math.round(19*(waist+7-sourceNeck)/132);
@@ -317,6 +327,36 @@ async function checkDressSelection(page) {
   await choose("bottom",6);
   assert.ok(await page.evaluate(()=>state.selections.top===null && outfitModel().hasBottom &&
     mainPrompt.value.includes("overalls") && !mainPrompt.value.includes("wearing dress")));
+  await page.click("#resetAll");
+}
+
+async function checkStyleProportions(page) {
+  await page.click("#resetAll");
+  const result = await page.evaluate(async () => {
+    const errors = [];
+    const ratios = [4,3.6,3.8,3.5,3.7,3.5];
+    const choices = {gender:1, age:2, hair:3, glasses:1, top:9, topColor:4, bottom:4, bottomColor:10};
+    Object.assign(state.selections,choices);
+    openCategory("graphic");
+    const picture = async canvas => (await canvas.ready).toDataURL();
+    for (const [graphic,ratio] of ratios.entries()) {
+      const card = thumbGrid.querySelectorAll(".thumb:not(.reset-thumb)")[graphic];
+      const before = await picture(card.querySelector("canvas"));
+      card.click();
+      if (!card.textContent.includes(ratio+"등신") ||
+          !mainPrompt.value.includes("about "+ratio+" heads tall") ||
+          !koreanPrompt.value.includes("약 "+ratio+"등신")) errors.push([graphic,"ratio label"]);
+      if (before!==await picture(mainPreview.querySelector("canvas")) ||
+          before!==await picture(document.querySelector("#mobileCharacter canvas")))
+        errors.push([graphic,"preview mismatch"]);
+      if (Object.entries(choices).some(([k,v])=>state.selections[k]!==v))
+        errors.push([graphic,"lost selection"]);
+    }
+    thumbGrid.querySelector(".reset-thumb").click();
+    if (/heads tall/.test(mainPrompt.value) || /등신/.test(koreanPrompt.value)) errors.push("reset");
+    return errors;
+  });
+  assert.deepEqual(result,[]);
   await page.click("#resetAll");
 }
 
@@ -396,6 +436,7 @@ async function main() {
     await checkDressingLayers(page);
     await checkGarmentArt(page);
     await checkWaistband(page);
+    await checkStyleProportions(page);
     await checkDressSelection(page);
     await checkBuilder(page);
     await page.addInitScript(() => {

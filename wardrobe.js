@@ -60,15 +60,17 @@ const portraitBounds = [
   [[324,306,306,306,305,306,306], [[29,425],[36,394],[11,407],[11,379],[27,416],[15,415],[15,380],[10,358],[12,432]]]
 ];
 
-// Crown-to-chin height and chin-to-shirt-hem length on the 512x900 canvas.
-// Keep the drawing's characteristic silhouette within a common 3.3-head fit.
+// One proportion per graphic, used by the renderer and both prompt languages.
+// Each pair is [standing height, chin to shirt hem] on the 512x900 canvas.
+// The hand band maps the lower sleeves and fingertips together. The webtoon
+// drawings have longer forearms, extending well below the usual 96px band.
 const figureProfiles = [
-  [225,219], [222,216], // studio
-  [225,218], [228,219], // animation
-  [222,215], [221,213], // webtoon
-  [243,231], [246,234], // flat
-  [222,216], [218,211], // watercolour
-  [230,218], [237,222]  // pixel
+  {ratio:4,   builds:[[743,211],[733,204]], handBand:84}, // figurine
+  {ratio:3.6, builds:[[743,210],[752,210]], handBand:77}, // animation
+  {ratio:3.8, builds:[[733,205],[729,202]], handBand:85}, // webtoon
+  {ratio:3.5, builds:[[802,231],[812,234]], handBand:91}, // flat
+  {ratio:3.7, builds:[[733,210],[719,206]], handBand:77}, // watercolour
+  {ratio:3.5, builds:[[759,224],[782,228]]}               // pixel
 ];
 
 function figureLandmarks({graphic, gender, age, body = 0, hair = null}) {
@@ -81,26 +83,48 @@ function figureLandmarks({graphic, gender, age, body = 0, hair = null}) {
   const [cx,neck] = fittingCuts[row][body ? 1 : age];
   // The male cartoon build tiles still have jaw ink at the person tile's cut.
   const sourceNeck = (tall ? tallNeck : neck) + (row===6 && body ? 6 : 0);
-  const [span,torso] = figureProfiles[row];
+  const {ratio,builds,handBand} = figureProfiles[graphic];
+  const [span,torso] = builds[gender];
   const [,personCut,personCrown] = fittingCuts[row][age];
   const [chins,styles] = portraitBounds[row];
   const [crown,chin] = hair===null ? [personCrown,chins[age]] : styles[hair];
-  const headHeight = span + (tall ? 10 : youth ? -6 : 0);
+  const height = span + (tall ? 33 : youth ? -20 : 0);
+  const headHeight = Math.round(height/ratio);
   const headScale = headHeight/(chin-crown);
-  const bodyScale = tall ? .92 : 1;
+  const bodyScale = (tall ? .92 : 1) * (graphic===0 ? .92 : 1);
   // Trim excess portrait neck before attaching the collar. Never cut the jaw.
   const portraitEnd = Math.min(hair===null ? personCut : Infinity,chin+Math.round(8/headScale));
   const outCrown = tall ? 38 : youth ? 88 : 64;
   const outChin = outCrown+headHeight;
   const outNeck = outChin+Math.round((portraitEnd-chin)*headScale);
   const outWaist = outChin+torso+(body===2 ? 12 : tall ? 8 : youth ? -5 : 0);
-  const sole = outCrown+Math.round(3.3*headHeight);
-  const outAnkle = sole-(878-ankle);
-  // Preserve the shoes at their original scale and leave space below the hands.
-  const hand = waist+96;
-  const outHand = outWaist + Math.min(81,Math.round((outAnkle-outWaist)*.37));
+  const sole = outCrown+height;
+  const outAnkle = sole-Math.round((878-ankle)*(graphic===0 ? bodyScale : 1));
+  // Leave room for the hands to hang naturally alongside the hips.
+  const hand = waist + (graphic===2 ? 130 : 96);
+  const outHand = outWaist + Math.min(handBand ?? Math.round(torso*.37),Math.round((outAnkle-outWaist)*.37));
   return {cx, sourceNeck, waist, ankle, hand, youth, headHeight, headScale, bodyScale, portraitEnd,
     outCrown, outChin, outNeck, outWaist, outHand, outAnkle, sole};
+}
+
+// Source rows at the shirt hem, fingertips and trouser cuffs in each new
+// transparent cutout. Register them on the shared paper-doll coordinates so
+// individual garments still meet the wrists and ankles when swapped.
+function registeredFigure(model, image) {
+  const {cx,sourceNeck,waist,hand,ankle}=figureLandmarks(model);
+  const cuts=model.gender ? [209,299,531] : [242,322,547];
+  const source=[0,...cuts,image.height], dest=[sourceNeck,waist,hand,ankle,878];
+  const canvas=document.createElement("canvas");
+  canvas.width=512;
+  canvas.height=900;
+  const ctx=canvas.getContext("2d");
+  ctx.fillStyle="white";
+  ctx.fillRect(0,0,512,900);
+  for (let i=0;i<4;i++) {
+    ctx.drawImage(image,0,source[i],image.width,source[i+1]-source[i],
+      cx-image.width/2,dest[i],image.width,dest[i+1]-dest[i]);
+  }
+  return canvas;
 }
 
 // Render the same anchored bands for the original tiles and the dressing room.
@@ -129,7 +153,7 @@ function fitProportions(canvas, model, head) {
   band(sourceNeck,waist,outNeck,outWaist);
   band(waist,hand,outWaist,outHand);
   band(hand,ankle,outHand,outAnkle);
-  band(ankle,height,outAnkle,outAnkle+height-ankle);
+  band(ankle,height,outAnkle,outAnkle+Math.round((height-ankle)*(fit.sole-outAnkle)/(878-ankle)));
   ctx.restore();
   ctx.translate(cx,outNeck);
   ctx.scale(headScale,headScale);
@@ -421,6 +445,9 @@ function dollArms(head, graphic, waist, half) {
   const image = c.getImageData(0,0,layer.width,layer.height);
   const b = image.data;
   const margin = [2,2,4,9,4,10][graphic];
+  // On the new figurines a clear gap separates the thumb from the fingers.
+  // Search across the gap, but keep the intervening pixels transparent.
+  const fingerGap = graphic===0 ? 24 : margin+2;
   const hands = [-1,1].map(side => {
     const rows = [];
     const limit = side<0 ? cx : layer.width-1-cx;
@@ -434,7 +461,7 @@ function dollArms(head, graphic, waist, half) {
         if (b[i]>125 && b[i]-b[i+2]>(graphic<2 ? 32 : 22) && b[i]-b[i+1]>8) {
           left=x;
           if (!right) right=x;
-        } else if (right && left-x>margin+2) break;
+        } else if (right && left-x>fingerGap) break;
       }
       if (right-left>=3) {
         rows[y]={left,right};
@@ -526,9 +553,9 @@ function drawStockHips(ctx, base, cx, waist, half, graphic) {
 // Each illustrated style has its own cutouts. Cache promises as the mobile
 // card, fitting room and clipboard often request the same garment together.
 const fabricCache = new Map();
-const hasGarmentArt = graphic => [0,1,4].includes(graphic);
+const hasGarmentArt = graphic => [0,1,2,4].includes(graphic);
 
-function tintGarment(image, color, graphic) {
+function tintGarment(image, color, graphic, part, index) {
   const layer = document.createElement("canvas");
   const w = layer.width = image.naturalWidth, h = layer.height = image.naturalHeight;
   const ctx = layer.getContext("2d",{willReadFrequently:true});
@@ -537,23 +564,36 @@ function tintGarment(image, color, graphic) {
   // The atlases use powder blue as dyeable fabric. Warm buttons, laces,
   // contrast trim, outlines and transparent pixels are independent of dye.
   const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
-  const paper=graphic===4, white=color==="#ffffff";
+  const paper=graphic===4, webtoon=graphic===2, white=color==="#ffffff";
+  const wash=paper && part!=="shoes";
+  const plainTee=wash && part==="top" && index===1;
   const histogram=new Uint32Array(256);
   let count=0;
   for (let i=0;i<d.length;i+=4) {
-    if (d[i+3]>180 && d[i+2]-d[i]>10) { histogram[d[i+1]]++; count++; }
+    if (d[i+3]>180 && d[i+2]-d[i]>(wash ? -3 : 10)) { histogram[d[i+1]]++; count++; }
   }
   let mid=0, n=0;
   while (mid<245 && n<count*.52) n+=histogram[mid++];
   mid=Math.max(80,mid);
-  const base=rgb.map(v=>white ? 238 : paper ? v*.69+74 : v*.91+18);
+  const base=rgb.map(v=>white ? 238 : paper ? v*.69+74 : webtoon ? v*.83+35 : v*.91+18);
   for (let i=0;i<d.length;i+=4) {
     if (!d[i+3]) continue;
-    const mask=Math.max(0,Math.min(1,(d[i+2]-d[i]+1)/(paper?10:15)));
+    // Watercolour washes fade to neutral paper. Keep the warm trim and
+    // shoe laces unpainted, and protect the dark ink on the webtoon art.
+    const blue=d[i+2]-d[i];
+    let mask=Math.max(0,Math.min(1,wash ? (blue+13)/15 : (blue+1)/(paper?10:15)));
+    if (plainTee) {
+      // Keep the cream ribbing inside its curved neckline. A straight
+      // horizontal mask leaves a visible stripe across both shoulders.
+      const x=((i/4)%w)/w-.5, y=Math.floor(i/4/w)/h;
+      const collar=x*x/(.18*.18)+y*y/(.15*.15);
+      mask=Math.max(mask,Math.min(1,(collar-.9)*5));
+    }
+    if (webtoon || wash) mask*=Math.min(1,Math.max(0,(d[i+1]-48)/60));
     if (!mask) continue;
     const delta=d[i+1]-mid;
     const shadow=Math.min(.94,Math.max(0,-delta/mid*1.26));
-    const light=Math.max(0,delta/(255-mid))*(white ? 1 : .77);
+    const light=Math.max(0,delta/(255-mid))*(white ? 1 : wash ? .43 : webtoon ? .53 : .77);
     for (let k=0;k<3;k++) {
       const tone=base[k]*(1-shadow)+(255-base[k])*light;
       d[i+k]+=(tone-d[i+k])*mask;
@@ -572,7 +612,7 @@ async function garmentLayers(model,focus) {
     const color=model[part+"Color"], key=path+color;
     if (!fabricCache.has(key)) {
       if (fabricCache.size>=36) fabricCache.delete(fabricCache.keys().next().value);
-      const pending=loadImage(path).then(image=>tintGarment(image,color,model.graphic))
+      const pending=loadImage(path).then(image=>tintGarment(image,color,model.graphic,part,model[part]))
         .catch(error=>{
           fabricCache.delete(key);
           console.warn("의상 원본을 불러오지 못해 기본 도안을 사용합니다.",path,error);
@@ -624,7 +664,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
   }
   ctx.lineJoin = ctx.lineCap = "round";
   const ink = ["#634435", "#663f32", "#3b2731", "#130e0d", "#664b44", "#241a35"][graphic];
-  const outline = [.35, .48, 1.23, 3.5, 1.1, 4.2][graphic];
+  const outline = [.35, .48, 1.23, 4.2, 1.1, 4.2][graphic];
   const skin = ["#ffca9b","#ffcdab","#ffe1ce","#ffe2ca","#ffdfbd","#ffcfab"][graphic];
   const shade = (color, n) => {
     const num = parseInt(color.slice(1), 16);
@@ -1050,7 +1090,9 @@ function drawLook(canvas, model, focus, head, layers={}) {
       const widthFactor=[1.64,1.55,1.55,1.59,1.96,1.78,1.63,1.69,1.62,1.65,1.02,1.55][top];
       const reach=Math.max(...arms.hands.map(hand=>hand.elbow.right));
       const radius=Math.round(Math.max(half*widthFactor,dress ? reach*1.4 : top===10 ? 0 : reach+7));
-      const drop=[.19,.1,.12,.12,.07,.215,.1,.09,.09,.09,.25,.12][top];
+      const drop=graphic===2
+        ? [.17,.085,.11,.08,.06,.15,.085,.075,.05,.08,.23,.12][top]
+        : [.204,.1,.12,.12,.07,.215,.1,.09,.09,.09,.25,.12][top];
       const y=join;
       const hem=dress ? waist+(ankle-waist)*.48 :
         top===11 ? waist-39*torsoLength : waist+(top===5 ? 36 : 12)*torsoLength;
@@ -1061,12 +1103,26 @@ function drawLook(canvas, model, focus, head, layers={}) {
       const fillSkin=(wide,depth)=>{
         target.beginPath();
         target.moveTo(left,y-2);
-        target.quadraticCurveTo(left,y+depth*.35,cx-wide,y+depth*.44);
-        target.quadraticCurveTo(cx,y+depth*1.56,cx+wide,y+depth*.44);
-        target.quadraticCurveTo(right,y+depth*.35,right,y-2);
+        if (top===10) {
+          target.quadraticCurveTo(left,y+depth*.16,cx-wide,y+depth*.18);
+          target.bezierCurveTo(cx-wide,y+depth*1.28,cx+wide,y+depth*1.28,cx+wide,y+depth*.18);
+          target.quadraticCurveTo(right,y+depth*.16,right,y-2);
+        } else {
+          target.quadraticCurveTo(left,y+depth*.35,cx-wide,y+depth*.44);
+          if (top===0 || top===2 || top===5) {
+            target.lineTo(cx-wide*.21,y+depth*.92);
+            target.quadraticCurveTo(cx,y+depth*1.08,cx+wide*.21,y+depth*.92);
+            target.lineTo(cx+wide,y+depth*.44);
+          } else {
+            target.quadraticCurveTo(cx,y+depth*1.56,cx+wide,y+depth*.44);
+          }
+          target.quadraticCurveTo(right,y+depth*.35,right,y-2);
+        }
         target.closePath();
         const skinPaint=target.createLinearGradient(0,y,0,y+depth);
-        skinPaint.addColorStop(0,tone);skinPaint.addColorStop(1,skin);
+        skinPaint.addColorStop(0,tone);
+        skinPaint.addColorStop(.76,skin);
+        skinPaint.addColorStop(1,shade(skin,graphic===2 ? -.045 : -.1));
         target.fillStyle=skinPaint;target.fill();
       };
       if (top===10) {
@@ -1077,15 +1133,26 @@ function drawLook(canvas, model, focus, head, layers={}) {
           target.save();
           target.translate(cx,0);target.scale(side,1);
           target.beginPath();
-          target.moveTo(0,y+10);
-          target.bezierCurveTo(outer*.72,y+3,outer,y+15,outer,shoulder+2);
+          target.moveTo(0,y+4);
+          target.bezierCurveTo(outer*.72,y+3,outer,y+12,outer,shoulder+2);
           target.lineTo(inner,shoulder+2);
-          target.quadraticCurveTo(inner,y+26,0,y+29);
+          target.lineTo(inner,shoulder+12);
+          target.lineTo(0,shoulder+12);
           target.closePath();
           const gradient=target.createLinearGradient(inner,0,outer,0);
           gradient.addColorStop(0,shade(skin,-.12));
           gradient.addColorStop(.56,shade(skin,.15));gradient.addColorStop(1,skin);
           target.fillStyle=gradient;target.fill();
+          if (graphic===2 || graphic===4) {
+            target.strokeStyle=ink;
+            target.lineWidth=outline*scale;
+            target.beginPath();
+            target.moveTo(0,y+4);
+            target.bezierCurveTo(outer*.72,y+3,outer,y+12,outer,shoulder+2);
+            target.stroke();
+          }
+          target.beginPath();
+          target.rect(inner-2,shoulder-16,outer-inner+3,18);
           target.clip();
           // Feather the sampled forearm into the shoulder under the armhole.
           for (let row=0;row<18;row++) {
@@ -1143,7 +1210,11 @@ function drawLook(canvas, model, focus, head, layers={}) {
       } else {
         target.drawImage(art,cx-radius,y,2*radius,height);
       }
-      fillSkin(Math.min(half*.45,(right-left)*.66),neckDepth);
+      // The hood and tank have a visible inside panel. Follow the seam
+      // instead of widening the neck across the trim on broad bodies.
+      const opening=top===10 ? radius*.49 : top===0 ? radius*.22
+        : Math.min(half*.45,(right-left)*.66);
+      fillSkin(opening,neckDepth);
     };
     const illustratedBottom = art => {
       const width=[1.05,1.49,1.07,1.12,1.16,1,1.1,1.36,1.28][bottom]*half;
@@ -1153,7 +1224,8 @@ function drawLook(canvas, model, focus, head, layers={}) {
       const end=fraction===1 ? (hasShoes ? ankle+4 : shoeStart+7) : waist+fraction*(ankle-waist);
       // Fit narrow waistbands independently of the flare of the hem.
       // These are the measured waist widths relative to each cutout.
-      const band=[.77,.44,.76,.64,.56,.78,.66,.42,.69][bottom];
+      const band=graphic===2 ? [.74,.46,.72,.62,.53,.74,.66,.45,.58][bottom]
+        : [.77,.44,.76,.64,.56,.78,.66,.42,.69][bottom];
       const extra=Math.max(0,.9*half/band-width);
       const length=Math.round(end-start);
       const line=art.height/length;
@@ -1181,17 +1253,22 @@ function drawLook(canvas, model, focus, head, layers={}) {
         target.fillStyle=tone;
         const opening=(path)=>{
           target.fill(path);
-          if (graphic===4) {
-            target.strokeStyle="#865b4199";target.lineWidth=1.3;target.stroke(path);
+          if (graphic===4 || graphic===2) {
+            target.strokeStyle=graphic===2 ? ink : "#865b4199";
+            target.lineWidth=1.3;target.stroke(path);
           }
         };
         if (shoes===7 || shoes===8) {
-          const edge=shoes===7 ? 63 : 54;
-          opening(new Path2D("M28 13H72Q73 34 82 "+edge+"Q51 "+(edge+10)+" 18 "+edge+"Q27 34 28 13Z"));
+          const edge=shoes===7 ? 63 : 53;
+          opening(new Path2D("M34 18H68C68 36 79 42 82 "+edge+"Q51 "+(edge+10)+" 18 "+edge+"C21 42 34 36 34 18Z"));
         } else {
-          if (shoes===5) opening(new Path2D("M23 27Q50 31 77 27L82 46Q51 37 18 46Z"));
+          if (shoes===5) opening(new Path2D(graphic===2
+            ? "M27 30Q51 34 75 30L81 56Q65 57 51 61Q39 57 21 56Z"
+            : "M23 27Q50 31 77 27L82 46Q51 37 18 46Z"));
           const y=shoes===5 ? 72 : graphic===1 ? 69 : 66;
-          opening(new Path2D("M12 76Q51 "+(y-11)+" 88 76C82 89 25 90 12 76Z"));
+          opening(new Path2D(graphic===2 && shoes===5
+            ? "M13 81Q50 67 87 81C79 94 24 94 13 81Z"
+            : "M12 76Q51 "+(y-11)+" 88 76C82 89 25 90 12 76Z"));
           target.strokeStyle="#a5685055";target.lineWidth=1.2;
           for (let x=29;x<81;x+=14) {
             target.beginPath();target.moveTo(x,84);target.lineTo(x+1,78);target.stroke();
