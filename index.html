@@ -1404,7 +1404,7 @@
     </main>
   </div>
 
-  <script src="wardrobe.js?v=figure-9"></script>
+  <script src="wardrobe.js?v=figure-11"></script>
   <script>
     const transparentEn = "Export a PNG with a fully transparent background (alpha channel). Keep the character, clothing and props opaque, including white details. Leave clear margins around the silhouette. Do not draw a backdrop, checkerboard, floor or cast shadow.";
     const transparentKo = "투명 배경 PNG로 출력하세요. 배경은 알파값 0으로 비우고 캐릭터와 의상, 소품의 흰색 부분도 불투명하게 유지하세요. 윤곽 주위에 투명 여백을 두고 배경 무늬, 체크무늬, 바닥과 바닥 그림자는 그리지 마세요.";
@@ -2112,6 +2112,7 @@
         const preferences = saved.selections || {};
         if (!current) preferences.usage = [0, 1, null, null, 2, 3][preferences.usage] ?? null;
         const selections = normalizeSelections(preferences, categories);
+        if (selections.top === 4) selections.bottom = selections.bottomColor = null;
         const context = normalizeSelections(preferences, variationCategories.filter(c => contextKeys.includes(c.key)));
         if (context.sns !== null && context.usage === null) context.usage = 0;
         if (context.usage !== 0) context.sns = null;
@@ -2338,14 +2339,21 @@
 
     function outfitModel(overrides = {}) {
       const s = { ...state.selections, ...overrides };
+      const graphic = s.graphic ?? previewStyle;
+      const illustrated = hasGarmentArt(graphic);
+      const dressing = (part, original) => illustrated
+        ? s[part] != null || s[part+"Color"] != null
+        : (s[part] ?? original) !== original || !!s[part+"Color"];
+      if (s.top===4 && overrides.top==null && (overrides.bottom!=null || overrides.bottomColor!=null)) {
+        s.top = s.topColor = null;
+      }
       const model = {
         hair: s.hair, haircolor: s.haircolor, glasses: s.glasses, face: s.face,
-        graphic: s.graphic ?? previewStyle, gender: s.gender ?? 0, age: s.age ?? 1, body: s.body ?? 0,
-        top: s.top ?? 1, bottom: s.bottom ?? 2, shoes: s.shoes ?? 9,
-        // The original illustration already wears a white tee, trousers and shoes.
-        hasTop: (s.top ?? 1) !== 1 || !!s.topColor,
-        hasBottom: (s.bottom ?? 2) !== 2 || !!s.bottomColor || (s.top === 4 && s.bottom !== null),
-        hasShoes: (s.shoes ?? 0) !== 0 || !!s.shoesColor
+        graphic, gender: s.gender ?? 0, age: s.age ?? 1, body: s.body ?? 0,
+        top: s.top ?? 1, bottom: s.bottom ?? 2, shoes: s.shoes ?? (illustrated ? 0 : 9),
+        hasTop: dressing("top",1),
+        hasBottom: s.top!==4 && dressing("bottom",2),
+        hasShoes: dressing("shoes",0)
       };
       for (const key of ["topColor", "bottomColor", "shoesColor"]) {
         const raw = getCategory(key).options[s[key]];
@@ -2387,12 +2395,14 @@
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", alt);
       if (focus) {
-        drawLook(canvas, model, focus);
-        canvas.ready = Promise.resolve(canvas);
+        canvas.ready = garmentLayers(model,focus).then(layers => {
+          drawLook(canvas,model,focus,null,layers);
+          return canvas;
+        });
       } else {
         const path = personPath(model);
-        canvas.ready = fittedHead(model).then(head => {
-          drawLook(canvas, model, "", head);
+        canvas.ready = Promise.all([fittedHead(model),garmentLayers(model)]).then(([head,layers]) => {
+          drawLook(canvas, model, "", head,layers);
           return canvas;
         }).catch(error => {
           lastPortrait = null;
@@ -2477,6 +2487,11 @@
         label.textContent = option.ko;
         button.append(media, label);
         button.addEventListener("click", () => {
+          if (category.key === "top" && index === 4) {
+            state.selections.bottom = state.selections.bottomColor = null;
+          } else if (["bottom","bottomColor"].includes(category.key) && state.selections.top === 4) {
+            state.selections.top = state.selections.topColor = null;
+          }
           state.selections[category.key] = index;
           finishOptionPick(category);
         });

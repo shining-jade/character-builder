@@ -196,6 +196,130 @@ async function checkFittingSeams(page) {
   assert.deepEqual(failures, []);
 }
 
+async function checkDressingLayers(page) {
+  const failures = await page.evaluate(async () => {
+    const errors = [];
+    for (let graphic=0; graphic<6; graphic++) for (let gender=0; gender<2; gender++) {
+      const identity = {graphic,gender,age:2,body:0,hair:4,glasses:1};
+      const {cx,outChin,outWaist,outAnkle} = figureLandmarks(identity);
+      const render = async clothes => {
+        const canvas = await outfitPreview(outfitModel({...identity,...clothes})).ready;
+        return canvas.getContext("2d").getImageData(0,0,512,900).data;
+      };
+      const base = await render({});
+      const look = {top:0,topColor:6,bottom:1,bottomColor:6};
+      const dressed = await render(look);
+      const boots = await render({...look,shoes:4,shoesColor:9});
+      const sameRows = (a,b,end) => a.subarray(0,end*512*4).every((v,i)=>v===b[i]);
+      if (!sameRows(base,dressed,outChin+1)) errors.push({graphic,gender,error:"Chin moved"});
+      if (!sameRows(dressed,boots,outAnkle-85)) errors.push({graphic,gender,error:"Boots moved skirt"});
+      // Measure the visible fingertips independently of the sleeve anchors.
+      // Blue clothing keeps the skin sample clear of warm garment colours.
+      const fingers = (data,side) => {
+        let last=0;
+        for (let y=outWaist;y<outWaist+125;y++) {
+          let hits=0;
+          for (let dx=56;dx<=127;dx++) {
+            const i=4*(y*512+cx+side*dx);
+            if (data[i]>135 && data[i]-data[i+2]>25 && data[i]-data[i+1]>8) hits++;
+          }
+          if (hits>=4) last=y;
+        }
+        return last;
+      };
+      for (const side of [-1,1]) {
+        const before=fingers(base,side), after=fingers(dressed,side);
+        if (!before || Math.abs(before-after)>5) errors.push({graphic,gender,side,before,after});
+      }
+      if (!sameRows(base,await render({}),900)) errors.push({graphic,gender,error:"Reset failed"});
+    }
+    return errors;
+  });
+  assert.deepEqual(failures, []);
+}
+
+async function checkGarmentArt(page) {
+  const report = await page.evaluate(async () => {
+    let checked=0;
+    const errors=[];
+    for (const graphic of [0,1,4]) for (const part of ["top","bottom","shoes"]) {
+      const key=part+"Color";
+      for (const [index] of getCategory(part).options.entries()) {
+        const selection={graphic,gender:1,age:2,[part]:index};
+        const white=outfitModel({...selection,[key]:0});
+        const blue=outfitModel({...selection,[key]:6});
+        const a=(await garmentLayers(white))[part];
+        const b=(await garmentLayers(blue))[part];
+        if (!a || !b || a.width!==b.width || a.height!==b.height) {
+          errors.push({...selection,reason:"Missing garment or size change"});continue;
+        }
+        const pixels=layer=>layer.getContext("2d").getImageData(0,0,layer.width,layer.height).data;
+        const old=pixels(a), next=pixels(b);
+        let changed=0, solid=0, empty=0, moved=0;
+        for (let i=0;i<old.length;i+=4) {
+          if (old[i+3]!==next[i+3]) moved++;
+          if (old[i+3]<10) empty++;
+          if (old[i+3]>200) {
+            solid++;
+            if (old[i]-next[i]>25) changed++;
+          }
+        }
+        if (moved || empty<100 || solid<1000 || changed<solid*.06)
+          errors.push({...selection,moved,solid,empty,changed});
+        checked++;
+      }
+    }
+    return {checked,errors};
+  });
+  assert.deepEqual(report.errors,[]);
+  assert.equal(report.checked,93);
+  console.log("Checked alpha and colour changes for 93 garment cutouts.");
+}
+
+async function checkWaistband(page) {
+  const failures = await page.evaluate(async () => {
+    const errors = [];
+    for (const graphic of [0,1,4]) for (const body of [0,2]) {
+      const model=outfitModel({graphic,gender:1,age:2,body,top:11,topColor:6,bottom:1,bottomColor:2});
+      const {cx,outWaist,waist,sourceNeck,outNeck}=figureLandmarks(model);
+      const belt=waist-Math.round(19*(waist+7-sourceNeck)/132);
+      const y=Math.round(outWaist-(waist-belt)*(outWaist-outNeck)/(waist-sourceNeck));
+      const canvas=await outfitPreview(model).ready;
+      // The skirt's red waistband should be visible across the centre from
+      // its upper edge, with skin immediately above and no white space.
+      const sample=canvas.getContext("2d").getImageData(cx-12,y-6,24,14).data;
+      const count=(row,check)=>{
+        let n=0;
+        for (let i=row*96;i<(row+1)*96;i+=4) if (check(sample[i],sample[i+1],sample[i+2])) n++;
+        return n;
+      };
+      const skin=count(0,(r,g,b)=>r-b>20 && g>b);
+      // The watercolour has a dark pencil outline above the red wash.
+      const band=count(11,(r,g,b)=>(r-g>55 || r<190) && b>g-15);
+      if (skin<20 || band<18) errors.push({graphic,body,skin,band});
+    }
+    return errors;
+  });
+  assert.deepEqual(failures,[]);
+}
+
+async function checkDressSelection(page) {
+  const choose=async (key,index)=>{
+    await page.click('[data-category-key="'+key+'"]');
+    await page.locator("#thumbGrid button").nth(index+1).click();
+  };
+  await choose("graphic",0);
+  await choose("bottom",1);
+  await choose("bottomColor",2);
+  await choose("top",4);
+  assert.ok(await page.evaluate(()=>state.selections.bottom===null && state.selections.bottomColor===null &&
+    !outfitModel().hasBottom && mainPrompt.value.includes("dress") && !mainPrompt.value.includes("skirt")));
+  await choose("bottom",6);
+  assert.ok(await page.evaluate(()=>state.selections.top===null && outfitModel().hasBottom &&
+    mainPrompt.value.includes("overalls") && !mainPrompt.value.includes("wearing dress")));
+  await page.click("#resetAll");
+}
+
 async function checkBuilder(page) {
   const choose = async (key, index) => {
     await page.click('[data-category-key="' + key + '"]');
@@ -269,6 +393,10 @@ async function main() {
     await checkChinHeight(page);
     await checkOriginalArtwork(page);
     await checkFittingSeams(page);
+    await checkDressingLayers(page);
+    await checkGarmentArt(page);
+    await checkWaistband(page);
+    await checkDressSelection(page);
     await checkBuilder(page);
     await page.addInitScript(() => {
       Object.defineProperty(window, "localStorage", {

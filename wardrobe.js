@@ -322,6 +322,7 @@ function paintFrames(ctx, head, model) {
   const kind = model.glasses;
   if (!kind) return;
   ctx.save();
+  ctx.lineJoin = ctx.lineCap = "round";
   ctx.translate(head.eyeX,head.eyeY);
   ctx.scale(head.eyeGap,head.eyeGap);
   const ink = ["#3c2924","#392827","#332537","#171213","#583f33","#231828"][model.graphic];
@@ -375,8 +376,9 @@ function blendNeck(ctx, head, {outNeck:y,outChin}, model) {
     const upper = Math.round(side<0 ? -neckLeft : neckRight), lower = edge(1);
     if (Math.min(upper,lower)<15 || Math.max(upper,lower)>42 || upper===lower) continue;
     const delta = Math.max(-13,Math.min(13,upper-lower));
-    for (let row=-above; row<below; row++) {
-      const shift = delta * (row<0 ? (1+row/above)*.6 : (row/below-1)*.4);
+    const rise = Math.max(1,y-outChin);
+    for (let row=1-rise; row<below; row++) {
+      const shift = delta * (row<0 ? (1+row/rise)*.6 : (row/below-1)*.4);
       for (let x=1; x<radius-1; x++) {
         const u = x + shift*Math.min(1,x/18,(radius-1-x)/18);
         const j = offset(Math.floor(u),row), i = offset(x,row);
@@ -405,10 +407,70 @@ function blendNeck(ctx, head, {outNeck:y,outChin}, model) {
   ctx.putImageData(patch,cx-radius,y-above);
 }
 
-// Separate the hands from the original trousers only when one garment changes.
-// Skin locates the full hand span, including pale highlights and interior ink.
-// Below the fingertips the original trouser contour is unobstructed.
-function drawStockHips(ctx, base, cx, waist, half, graphic, keepHands) {
+// Extract both forearms once from the selected body. The same transparent
+// cutout stays in front of every skirt and behind the two sleeve cuffs.
+function dollArms(head, graphic, waist, half) {
+  if (head.arms) return head.arms;
+  const {base,cx,join} = head;
+  const layer = document.createElement("canvas");
+  const start = Math.round(join+(waist-join)*.74);
+  layer.width = base.width;
+  layer.height = waist+184-start;
+  const c = layer.getContext("2d");
+  c.drawImage(base,0,-start);
+  const image = c.getImageData(0,0,layer.width,layer.height);
+  const b = image.data;
+  const margin = [2,2,4,9,4,10][graphic];
+  const hands = [-1,1].map(side => {
+    const rows = [];
+    const limit = side<0 ? cx : layer.width-1-cx;
+    let tip = 0;
+    for (let y=0;y<layer.height;y++) {
+      const at = x => 4*(y*layer.width+cx+side*x);
+      let left=limit, right=0;
+      // Follow the outside run of skin. Shirt shadows can have a warm hue too.
+      for (let x=limit;x>half*.63;x--) {
+        const i=at(x);
+        if (b[i]>125 && b[i]-b[i+2]>(graphic<2 ? 32 : 22) && b[i]-b[i+1]>8) {
+          left=x;
+          if (!right) right=x;
+        } else if (right && left-x>margin+2) break;
+      }
+      if (right-left>=3) {
+        rows[y]={left,right};
+        tip=y;
+      }
+      const bounds=rows[y] || (y-tip<=margin && rows[tip]);
+      for (let x=0;x<=limit;x++) {
+        const i=at(x);
+        if (bounds && x>=bounds.left-margin && x<=bounds.right+margin) {
+          // Drop the warm contact shadow cast onto the original white pants.
+          const warmth=b[i]-b[i+2];
+          if (graphic<2) {
+            b[i+3]=Math.max(0,Math.min(255,(warmth-31)*16));
+            continue;
+          }
+          const skin=warmth>15 && b[i]-b[i+1]>6;
+          const stroke=b[i+1]<(graphic===4 ? 176 : 225) &&
+            warmth>=(graphic===2 && x<bounds.left ? 3 : -12);
+          if (skin || stroke) continue;
+        }
+        b[i+3]=0;
+      }
+    }
+    const wrist = Math.max(0,tip-[54,54,56,43,50,42][graphic]);
+    const span = row => {
+      const sample = rows[row] || rows.slice(row,row+12).find(Boolean);
+      return sample || {left:half,right:half*1.4};
+    };
+    return {side,wrist:wrist+start, cuff:span(wrist), elbow:span(0)};
+  });
+  c.putImageData(image,0,0);
+  return head.arms={layer,start,hands};
+}
+
+// Remove the old hands from the white trousers before placing the cutout.
+function drawStockHips(ctx, base, cx, waist, half, graphic) {
   const strip = document.createElement("canvas");
   strip.width = base.width;
   strip.height = 184;
@@ -422,32 +484,17 @@ function drawStockHips(ctx, base, cx, waist, half, graphic, keepHands) {
   const limit = Math.min(cx,strip.width-cx)-1;
   for (const side of [-1,1]) {
     const index = (x,y) => 4*(y*strip.width+cx+side*x);
-    let last = -1, inner, outer;
+    let last = -1;
     for (let y=0; y<strip.height; y++) {
-      let left = limit, right = 0;
       for (let x=start; x<limit; x++) {
         const i = index(x,y);
         if (buf[i]>135 && buf[i]-buf[i+2]>20 && buf[i]-buf[i+1]>8) {
-          left = Math.min(left,x);
-          right = x;
+          last = y;
+          break;
         }
       }
-      if (right) {
-        inner = left;
-        outer = right;
-        last = y;
-      }
-      if (!keepHands) continue;
-      for (let x=0; x<(side===1 ? strip.width-cx : cx+1); x++) {
-        const i = index(x,y);
-        const inHand = right && x>=inner && x<=outer;
-        const ink = buf[i+1]<225 && buf[i]+5>=buf[i+2];
-        const outline = last>=0 && y-last<=margin && x>=inner-(bold ? margin : 3) &&
-          x<=outer+margin && ink;
-        if (!inHand && !outline) buf[i+3]=0;
-      }
     }
-    if (keepHands || last<0) continue;
+    if (last<0) continue;
     // Carry a clean strip of the leg edge up behind the new sleeves. Blend
     // only the outside of the hip, keeping the original centre seam and folds.
     const stop = Math.min(strip.height-1,last+margin+3);
@@ -476,12 +523,81 @@ function drawStockHips(ctx, base, cx, waist, half, graphic, keepHands) {
   return waist+strip.height;
 }
 
+// Each illustrated style has its own cutouts. Cache promises as the mobile
+// card, fitting room and clipboard often request the same garment together.
+const fabricCache = new Map();
+const hasGarmentArt = graphic => [0,1,4].includes(graphic);
+
+function tintGarment(image, color, graphic) {
+  const layer = document.createElement("canvas");
+  const w = layer.width = image.naturalWidth, h = layer.height = image.naturalHeight;
+  const ctx = layer.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(image,0,0);
+  const pixels=ctx.getImageData(0,0,w,h), d=pixels.data;
+  // The atlases use powder blue as dyeable fabric. Warm buttons, laces,
+  // contrast trim, outlines and transparent pixels are independent of dye.
+  const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+  const paper=graphic===4, white=color==="#ffffff";
+  const histogram=new Uint32Array(256);
+  let count=0;
+  for (let i=0;i<d.length;i+=4) {
+    if (d[i+3]>180 && d[i+2]-d[i]>10) { histogram[d[i+1]]++; count++; }
+  }
+  let mid=0, n=0;
+  while (mid<245 && n<count*.52) n+=histogram[mid++];
+  mid=Math.max(80,mid);
+  const base=rgb.map(v=>white ? 238 : paper ? v*.69+74 : v*.91+18);
+  for (let i=0;i<d.length;i+=4) {
+    if (!d[i+3]) continue;
+    const mask=Math.max(0,Math.min(1,(d[i+2]-d[i]+1)/(paper?10:15)));
+    if (!mask) continue;
+    const delta=d[i+1]-mid;
+    const shadow=Math.min(.94,Math.max(0,-delta/mid*1.26));
+    const light=Math.max(0,delta/(255-mid))*(white ? 1 : .77);
+    for (let k=0;k<3;k++) {
+      const tone=base[k]*(1-shadow)+(255-base[k])*light;
+      d[i+k]+=(tone-d[i+k])*mask;
+    }
+  }
+  ctx.putImageData(pixels,0,0);
+  return layer;
+}
+
+async function garmentLayers(model,focus) {
+  const layers={};
+  if (!hasGarmentArt(model.graphic)) return layers;
+  await Promise.all((focus ? [focus] : ["top","bottom","shoes"]).map(async part=>{
+    if (!focus && !model["has"+part[0].toUpperCase()+part.slice(1)]) return;
+    const path="assets/options/wardrobe/"+part+model.graphic+"-"+model[part]+".webp";
+    const color=model[part+"Color"], key=path+color;
+    if (!fabricCache.has(key)) {
+      if (fabricCache.size>=36) fabricCache.delete(fabricCache.keys().next().value);
+      const pending=loadImage(path).then(image=>tintGarment(image,color,model.graphic))
+        .catch(error=>{
+          fabricCache.delete(key);
+          console.warn("의상 원본을 불러오지 못해 기본 도안을 사용합니다.",path,error);
+          return null;
+        });
+      fabricCache.set(key,pending);
+    }
+    layers[part]=await fabricCache.get(key);
+  }));
+  return layers;
+}
+
 // The fitting room uses a single set of coordinates for the garment layers.
 // The same renderer supplies the detail tiles, full look, and the clipboard.
-function drawLook(canvas, model, focus, head) {
+function drawLook(canvas, model, focus, head, layers={}) {
   const { graphic, gender, body, top, bottom, shoes, topColor, bottomColor, shoesColor } = model;
   const pixel = graphic === 5, flat = graphic === 3;
   const target = canvas.getContext("2d",{willReadFrequently:!focus});
+  if (focus && layers[focus]) {
+    const tile=layers[focus];
+    canvas.width=canvas.height=384;
+    const s=352/Math.max(tile.width,tile.height);
+    target.drawImage(tile,(384-tile.width*s)/2,(384-tile.height*s)/2,tile.width*s,tile.height*s);
+    return;
+  }
   const areas = {
     top: top === 4 ? [36, 140, 230, 253] : [35, 138, 230, 175],
     bottom: bottom === 6 ? [54, 155, 192, 216] : [57, 252, 186, 184],
@@ -494,9 +610,9 @@ function drawLook(canvas, model, focus, head) {
   target.fillStyle = "white";
   target.fillRect(0,0,canvas.width,canvas.height);
   target.imageSmoothingEnabled = !pixel;
-  // Only new garments receive pixel scaling or paper grain. The original
-  // illustration already has its own texture and must bypass both effects.
-  const separate = !focus && (pixel || graphic===4) && (model.hasTop || model.hasBottom || model.hasShoes);
+  // Composite transparent garment layers onto the body in drawing order.
+  // The original illustration bypasses pixel scaling and paper grain.
+  const separate = !focus && (model.hasTop || model.hasBottom || model.hasShoes);
   const ctx = separate ? document.createElement("canvas").getContext("2d",{willReadFrequently:true}) : target;
   if (separate) {
     ctx.canvas.width = Math.round(w/(pixel ? 5 : 1));
@@ -518,26 +634,55 @@ function drawLook(canvas, model, focus, head) {
     };
     return "rgb(" + [channel(16),channel(8),channel(0)].join(",") + ")";
   };
+  const litMaterials = new Set();
   function fabric(color, a, b) {
     if (flat) return color;
     const paint = ctx.createLinearGradient(a,0,b,0);
-    const amount = graphic === 4 ? .55 : 1;
+    const amount = graphic === 4 ? .43 : 1;
     const stops = pixel
       ? [[0,-.12],[.12,-.12],[.12,0],[.83,0],[.83,-.16],[1,-.16]]
       : graphic===2 ? [[0,-.22],[.11,-.08],[.16,-.08],[.16,.04],[.4,.13],[.8,.02],[.83,-.13],[1,-.24]]
+      : graphic===0 ? [[0,-.3],[.05,-.2],[.18,.03],[.34,.17],[.55,.07],[.76,-.06],[.95,-.31],[1,-.21]]
+      : graphic===1 ? [[0,-.36],[.09,-.09],[.21,.22],[.42,.08],[.66,.04],[.9,-.24],[.98,-.29],[1,.1]]
       : [[0,-.36],[.08,-.13],[.29,.19],[.55,.06],[.81,-.06],[.96,-.23],[1,-.31]];
     for (const [at,d] of stops) {
       paint.addColorStop(at,shade(color, d*amount));
     }
+    if (graphic<2 && color!==skin) litMaterials.add(paint);
     return paint;
   }
   function shape(d, color, line = ink, weight = outline) {
     const path = new Path2D(d);
     if (color) { ctx.fillStyle = color; ctx.fill(path); }
+    // A soft inner shadow and a lit upper rim give rounded seams to the
+    // figurine and the glossy animation style. Keep the silhouette transparent.
+    if (litMaterials.has(color)) {
+      ctx.save();
+      ctx.clip(path);
+      ctx.lineWidth=10;
+      ctx.strokeStyle="#39223412";
+      ctx.stroke(path);
+      ctx.lineWidth=4;
+      ctx.strokeStyle="#25153723";
+      ctx.stroke(path);
+      ctx.translate(0,1);
+      ctx.lineWidth=1.5;
+      ctx.strokeStyle=graphic===1 ? "#fff5e971" : "#fff6e941";
+      ctx.stroke(path);
+      ctx.restore();
+    }
     if (line && weight) { ctx.strokeStyle=line; ctx.lineWidth=weight; ctx.stroke(path); }
   }
   const detail = (d, line = "#10193555", weight = 1.5) => shape(d,null,line,weight);
-  const tint = (d, color = "#20214B20") => shape(d,color,null);
+  const tint = (d, color = "#20214B20") => {
+    ctx.save();
+    if (graphic===0 || graphic===1 || graphic===4) {
+      ctx.globalAlpha=graphic===1 ? .8 : .58;
+      ctx.filter="blur("+(graphic===0 ? 2.6 : 1.4)+"px)";
+    }
+    shape(d,color,null);
+    ctx.restore();
+  };
   function both(draw) {
     ctx.save();
     draw();
@@ -551,8 +696,19 @@ function drawLook(canvas, model, focus, head) {
   };
   // Visible skin and footwear. Mirror matching pieces around the centre line.
   const leg = () => {
-    shape("M99 280 L148 284 Q147 329 141 357 Q146 377 135 418 L109 418 Q100 386 103 361Z",fabric(skin,99,146));
-    tint("M101 319H146L145 330L101 325Z");
+    const tapered=layers.bottom || layers.top && top===4;
+    // Start inside the hip, below the waistband. A full-width rectangular
+    // thigh shows through either side of high-waisted shorts and culottes.
+    const contour=tapered
+      ? "M111 302L148 302Q146 329 140 357C143 380 131 405 132 418H112C114 404 101 381 105 361Q104 324 111 302Z"
+      : "M99 280 L148 284 Q147 329 141 357 Q146 377 135 418 L109 418 Q100 386 103 361Z";
+    shape(contour,fabric(skin,99,146));
+    if (graphic<2) {
+      const cast=ctx.createLinearGradient(0,327,0,375);
+      cast.addColorStop(0,"#8a372656");
+      cast.addColorStop(1,"#8a372600");
+      shape("M102 327H143L141 374H104Z",cast,null);
+    }
   };
   function trainers() {
     const c = shoesColor;
@@ -674,18 +830,6 @@ function drawLook(canvas, model, focus, head) {
     shape("M100 265H200V288Q150 293 100 288Z",fabric(c,100,200),shade(c,-.33),1);
     stud(150,283,2.8);
   }
-  function arm(bare) {
-    const shoulder=bare?"M130 162Q87 164 82 188":"M93 178";
-    const warm="#ad55534f";
-    shape(shoulder+"C80 194 84 216 78 236C72 255 77 269 75 293L71 305Q70 311 74 319L80 326Q84 329 85 326Q89 328 90 324Q93 324 93 320L90 313L90 307Q94 315 97 312Q98 309 94 299L89 292C89 274 98 256 96 237L109 202L128 194Z",fabric(skin,73,99));
-    if(!flat) {
-      tint("M80 217L98 221L95 234Q97 252 89 273L87 291L94 303L84 297L84 282L91 239L79 228Z",warm);
-      tint("M72 306L79 319L88 324Q84 329 80 324L74 318Z",warm);
-      detail("M85 326L80 318L79 312 M90 324L85 316L84 310 M90 307L88 304", "#8d47488f",1.1);
-      detail("M76 297Q82 295 88 297", "#ae655740",.9);
-    }
-  }
-
   function sleeve(c, casual) {
     const edge=shade(c,-.42);
     shape("M115 165C94 166 87 172 82 186Q78 208 72 227Q68 235 71 241Q65 253 69 264C68 277 66 282 70 290Q85 297 98 290Q104 280 100 270L106 244L106 217L118 184Z",fabric(c,65,108));
@@ -732,28 +876,51 @@ function drawLook(canvas, model, focus, head) {
       detail("M132 217L132 222","#c7c4bb",2.7);
     });
   }
+  const longSleeves = ![1,4,8,10,11].includes(top);
   function upper() {
     const c=topColor, paint=fabric(c,92,208);
     const edge=shade(c,-.36),light=shade(c,.34);
     const bare=top===10||top===11, coat=top===5, blouse=top===6;
-    const long=![1,4,8,10,11].includes(top);
     const knit=top===7||top===8||top===9;
     const bottomY=top===11?256:coat?301:top===4?357:284;
     const jacket=top===3||top===9;
     const inner=top===8?"#fafbff":c;
     if(coat)shape("M87 186Q80 132 150 166Q220 132 213 186Z",shade(c,-.24));
-    ctx.save();
-    ctx.translate(0,172*(1-reach));
-    ctx.scale(1,reach);
-    both(()=>{
-      if (!focus) arm(bare);
+    const drawSide = hand => {
+      if (longSleeves) {
+        if (hand) {
+          // The shoulder stays attached to the garment. Shear just the
+          // sleeve toward the measured wrist on this side of the doll.
+          const {left,right}=hand.cuff;
+          const x=150-(left+right)/(2*scale);
+          const y=152+(hand.wrist-head.join)/torsoLength;
+          const width=Math.max(.82,Math.min(1.35,(right-left+14)/(28*scale)));
+          const slope=(x-101+18*width)/128;
+          const length=(y-172)/128;
+          ctx.transform(width,0,slope,length,101-101*width-172*slope,172*(1-length));
+        }
+        return sleeve(inner,knit||top===0);
+      }
+      if (bare && hand) {
+        const l=150-hand.elbow.right/scale, r=150-hand.elbow.left/scale;
+        const shoulder="M130 162Q"+l+" 164 "+l+" 188";
+        const d=shoulder+"V201H"+r+"L128 194Z";
+        shape(d,fabric(skin,l,r),null);
+        detail(shoulder+"V201",ink,outline);
+      }
       if (bare) return;
-      if (long) return sleeve(inner,knit||top===0);
-      shape("M114 165Q90 167 85 180L73 210Q81 215 102 218L115 197Z",fabric(inner,73,110));
+      const edge=hand ? Math.min(73,150-(hand.elbow.right+8)/scale) : 73;
+      shape("M114 165Q90 167 85 180L"+edge+" 210Q81 215 102 218L115 197Z",fabric(inner,edge,110));
       tint("M100 185L87 210L100 216L110 198Z");
-      detail("M76 205Q89 212 100 212",shade(inner,-.32));
-    });
-    ctx.restore();
+      detail("M"+(edge+4)+" 205Q89 212 100 212",shade(inner,-.32));
+    };
+    if (focus) both(()=>drawSide(null));
+    else for (const hand of arms.hands) {
+      ctx.save();
+      if (hand.side===1) { ctx.translate(300,0); ctx.scale(-1,1); }
+      drawSide(hand);
+      ctx.restore();
+    }
     // Draw the rear rim behind the skin and below the portrait cut.
     if(top===0) shape("M102 172Q93 161 104 154Q115 153 150 154Q185 153 196 154Q207 161 198 172L151 187Z",shade(c,-.35));
     if (!focus) {
@@ -772,10 +939,6 @@ function drawLook(canvas, model, focus, head) {
       }
     }
     if (top===0) return hoodie(c);
-    if (!focus && top===11) {
-      const end = model.hasBottom ? 268 : 283;
-      shape("M102 249H198V"+end+"H102Z",fabric(skin,102,198));
-    }
     const neck=bare?"M108 166L129 160Q150 205 171 160L192 166":
       "M95 173C100 166 117 164 128 158C137 175 163 175 172 158C183 164 200 166 205 173";
     const sides=top===4?"Q198 215 193 243L230 "+skirtY+"Q150 "+(skirtY+19)+" 70 "+skirtY+"L107 243Q102 215 95 173":bare?"Q185 192 201 202L201 "+bottomY+"Q150 "+(bottomY+7)+" 99 "+bottomY+"L99 202Q115 192 108 166":"Q197 215 206 "+bottomY+"Q150 "+(bottomY+8)+" 94 "+bottomY+"Q103 213 95 173";
@@ -808,17 +971,6 @@ function drawLook(canvas, model, focus, head) {
     if(top===4) {
       shape("M105 238H195V250H105Z",edge,edge);
       for(let x=90;x<=210;x+=30)tint("M"+(150+(x-150)*.46)+" 250L"+(x-11)+" "+(skirtY-1)+"H"+x+"Z");
-      // The flared skirt passes behind the hands and forearms.
-      if (!focus) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0,250,300,145);
-        ctx.clip();
-        ctx.translate(0,172*(1-reach));
-        ctx.scale(1,reach);
-        both(()=>arm(false));
-        ctx.restore();
-      }
     }
     if(jacket) {
       both(()=>{
@@ -852,7 +1004,7 @@ function drawLook(canvas, model, focus, head) {
   }
   // Detail tiles use garment coordinates. The full preview always uses the
   // original artwork's canvas, even when only one accessory has been picked.
-  let scale = 1, bodyScale = 1, reach = 1, skirtY = 353;
+  let scale = 1, bodyScale = 1, torsoLength = 1, arms, skirtY = 353;
   if (focus) {
     if (focus === "top") upper();
     if (focus === "bottom") {
@@ -871,25 +1023,201 @@ function drawLook(canvas, model, focus, head) {
     bodyScale = fit.bodyScale;
     const half = Math.round(hip * [1,.76,1.3,.85,1.3,1.13,1,1.14][body] * (youth ? .97 : 1));
     scale = half/50;
-    const torsoLength = (waist+7-join)/132;
+    torsoLength = (waist+7-join)/132;
     const belt = waist - Math.round(19*torsoLength);
     // Tall tiles have a lower trouser cuff than their shoe fitting anchor.
     const shoeStart = ankle + (body===7 ? 10 : 2);
-    const legLength = ((hasShoes ? ankle : shoeStart+4)-belt)/154;
-    // Keep fingertips near the original upper thigh, independent of leg length.
-    reach = ((waist+96-join)/torsoLength-20)/155;
-    const place = (y, anchor, length, draw) => {
-      if (separate) ctx.clearRect(0,0,w,h);
+    const legLength = (shoeStart+4-belt)/154;
+    if (hasTop || hasBottom) arms = dollArms(head,graphic,waist,half);
+    const drawArms = (sleeved, front=false) => {
+      for (const {side,wrist} of arms.hands) {
+        const x=side<0 ? 0 : cx;
+        const y=!hasTop ? waist-arms.start : sleeved ? Math.max(0,wrist-8-arms.start) : 0;
+        const width=side<0 ? cx : base.width-cx;
+        if (hasTop && !sleeved && !front) {
+          // Continue the original arm colours and contour under short sleeves.
+          const start=Math.round(join+(layers.top ? (top===10 ? 36 : dress ? 39 : 45) : [10,11].includes(top) ? 40 : 54)*torsoLength);
+          target.drawImage(arms.layer,x,0,width,1,x,start,width,arms.start-start);
+        }
+        const height=arms.layer.height-y;
+        target.drawImage(arms.layer,x,y,width,height,x,arms.start+y,width,height);
+      }
+    };
+    // Fit the centre panel to the body and the outer fabric to each wrist.
+    // The paper doll never has to move to meet a garment's cuff.
+    const illustratedTop = art => {
+      const sleeve=longSleeves;
+      const widthFactor=[1.64,1.55,1.55,1.59,1.96,1.78,1.63,1.69,1.62,1.65,1.02,1.55][top];
+      const reach=Math.max(...arms.hands.map(hand=>hand.elbow.right));
+      const radius=Math.round(Math.max(half*widthFactor,dress ? reach*1.4 : top===10 ? 0 : reach+7));
+      const drop=[.19,.1,.12,.12,.07,.215,.1,.09,.09,.09,.25,.12][top];
+      const y=join;
+      const hem=dress ? waist+(ankle-waist)*.48 :
+        top===11 ? waist-39*torsoLength : waist+(top===5 ? 36 : 12)*torsoLength;
+      const height=Math.round(hem-y);
+      const neckDepth=Math.round(height*drop);
+      const left=cx+head.neckLeft/bodyScale, right=cx+head.neckRight/bodyScale;
+      const tone="rgb("+head.tone.join(",")+")";
+      const fillSkin=(wide,depth)=>{
+        target.beginPath();
+        target.moveTo(left,y-2);
+        target.quadraticCurveTo(left,y+depth*.35,cx-wide,y+depth*.44);
+        target.quadraticCurveTo(cx,y+depth*1.56,cx+wide,y+depth*.44);
+        target.quadraticCurveTo(right,y+depth*.35,right,y-2);
+        target.closePath();
+        const skinPaint=target.createLinearGradient(0,y,0,y+depth);
+        skinPaint.addColorStop(0,tone);skinPaint.addColorStop(1,skin);
+        target.fillStyle=skinPaint;target.fill();
+      };
+      if (top===10) {
+        // Match the two shoulders to the cutout instead of a square skin panel.
+        for (const {side,elbow} of arms.hands) {
+          const shoulder=join+36*torsoLength;
+          const outer=elbow.right, inner=elbow.left;
+          target.save();
+          target.translate(cx,0);target.scale(side,1);
+          target.beginPath();
+          target.moveTo(0,y+10);
+          target.bezierCurveTo(outer*.72,y+3,outer,y+15,outer,shoulder+2);
+          target.lineTo(inner,shoulder+2);
+          target.quadraticCurveTo(inner,y+26,0,y+29);
+          target.closePath();
+          const gradient=target.createLinearGradient(inner,0,outer,0);
+          gradient.addColorStop(0,shade(skin,-.12));
+          gradient.addColorStop(.56,shade(skin,.15));gradient.addColorStop(1,skin);
+          target.fillStyle=gradient;target.fill();
+          target.clip();
+          // Feather the sampled forearm into the shoulder under the armhole.
+          for (let row=0;row<18;row++) {
+            target.globalAlpha=(row+1)/18;
+            const from=side<0 ? cx-outer-2 : cx+inner-1;
+            target.save();
+            if (side<0) { target.translate(inner+outer+1,0);target.scale(-1,1); }
+            target.drawImage(arms.layer,from,0,outer-inner+3,1,inner-1,shoulder+row-16,outer-inner+3,1.3);
+            target.restore();
+          }
+          target.restore();
+        }
+      }
+      fillSkin(half*.56,neckDepth+6);
+      if (sleeve) {
+        // Keep texture continuous at the armpit while matching unequal arm lengths.
+        const panel=height/[.92,1,.96,.95,1,1,.96,.94,1,.96][top];
+        const strip=document.createElement("canvas");
+        strip.width=radius*2;
+        strip.height=Math.ceil(Math.max(panel,...arms.hands.map(h=>(h.wrist+7-y)/(top===5 ? .92 : .98))));
+        const pen=strip.getContext("2d",{willReadFrequently:true});
+        pen.drawImage(art,0,0,strip.width,strip.height);
+        const src=pen.getImageData(0,0,strip.width,strip.height), dst=pen.createImageData(strip.width,strip.height);
+        const stride=4*strip.width;
+        const offsets=arms.hands.map(({side,cuff})=>{
+          const middle=(cuff.left+cuff.right)/2;
+          let total=0, count=0;
+          const line=Math.floor(strip.height*(top===5 ? .85 : .92));
+          for(let x=Math.floor(.65*radius);x<radius;x++) {
+            if(src.data[stride*line+4*(radius+side*x)+3]>140){total+=x;count++;}
+          }
+          const offset=(count ? total/count : radius*.82)-middle;
+          return side*Math.min(radius*.21,Math.max(-radius*.06,offset));
+        });
+        for (let x=0;x<strip.width;x++) {
+          const side=+(x>=radius), hand=arms.hands[side];
+          const ease=Math.max(0,Math.min(1,(Math.abs(x-radius)/radius-.42)/.25));
+          const t=ease*ease*(3-2*ease);
+          const length=panel+((hand.wrist+7-y)/(top===5 ? .92 : .98)-panel)*t;
+          for (let row=0;row<length;row++) {
+            const pos=row*strip.height/length, a=Math.floor(pos), f=pos-a;
+            const u=x+offsets[side]*t*(row/length)**1.7;
+            if (u<0 || u>=strip.width-1) continue;
+            const col=Math.floor(u), frac=u-col;
+            const i=a*stride+col*4, j=a===strip.height-1 ? i : i+stride;
+            for (let k=0;k<4;k++) {
+              const l=src.data[i+k]*(1-f)+src.data[j+k]*f;
+              const r=src.data[i+4+k]*(1-f)+src.data[j+4+k]*f;
+              dst.data[row*stride+x*4+k]=l+(r-l)*frac;
+            }
+          }
+        }
+        pen.putImageData(dst,0,0);
+        target.drawImage(strip,cx-radius,y);
+      } else {
+        target.drawImage(art,cx-radius,y,2*radius,height);
+      }
+      fillSkin(Math.min(half*.45,(right-left)*.66),neckDepth);
+    };
+    const illustratedBottom = art => {
+      const width=[1.05,1.49,1.07,1.12,1.16,1,1.1,1.36,1.28][bottom]*half;
+      const bibTop=join+Math.round(14*torsoLength);
+      const start=bottom===6 ? bibTop : belt;
+      const fraction=[1,.55,1,.414,1,1,.445,.76,.61][bottom];
+      const end=fraction===1 ? (hasShoes ? ankle+4 : shoeStart+7) : waist+fraction*(ankle-waist);
+      // Fit narrow waistbands independently of the flare of the hem.
+      // These are the measured waist widths relative to each cutout.
+      const band=[.77,.44,.76,.64,.56,.78,.66,.42,.69][bottom];
+      const extra=Math.max(0,.9*half/band-width);
+      const length=Math.round(end-start);
+      const line=art.height/length;
+      for (let row=0;row<length;row++) {
+        const distance=bottom===6 ? Math.abs(row/length-.54) : row/length;
+        const radius=width+extra*Math.max(0,1-distance/.44)**2;
+        target.drawImage(art,0,row*line,art.width,line,cx-radius,Math.round(start)+row,radius*2,1);
+      }
+    };
+    const illustratedShoes = art => {
+      const width=half*[1.1,1.13,1.16,1.1,1.12,1.13,1.1,1.08,1.1,1.16][shoes];
+      const height=878-ankle+[15,15,19,17,52,18,19,17,15,20][shoes];
+      target.drawImage(art,cx-width,878-height,width*2,height);
+      // Fill only the visible openings on worn shoes. The isolated detail
+      // tiles keep their original footbeds, straps, soles and bows.
+      if (![1,5,7,8].includes(shoes)) return;
+      for (const side of [-1,1]) {
+        target.save();
+        target.translate(cx,878-height);
+        target.scale(side*width/100,height/100);
+        const tone=target.createLinearGradient(18,0,84,0);
+        tone.addColorStop(0,shade(skin,-.2));
+        tone.addColorStop(.42,shade(skin,.12));
+        tone.addColorStop(1,shade(skin,-.2));
+        target.fillStyle=tone;
+        const opening=(path)=>{
+          target.fill(path);
+          if (graphic===4) {
+            target.strokeStyle="#865b4199";target.lineWidth=1.3;target.stroke(path);
+          }
+        };
+        if (shoes===7 || shoes===8) {
+          const edge=shoes===7 ? 63 : 54;
+          opening(new Path2D("M28 13H72Q73 34 82 "+edge+"Q51 "+(edge+10)+" 18 "+edge+"Q27 34 28 13Z"));
+        } else {
+          if (shoes===5) opening(new Path2D("M23 27Q50 31 77 27L82 46Q51 37 18 46Z"));
+          const y=shoes===5 ? 72 : graphic===1 ? 69 : 66;
+          opening(new Path2D("M12 76Q51 "+(y-11)+" 88 76C82 89 25 90 12 76Z"));
+          target.strokeStyle="#a5685055";target.lineWidth=1.2;
+          for (let x=29;x<81;x+=14) {
+            target.beginPath();target.moveTo(x,84);target.lineTo(x+1,78);target.stroke();
+          }
+        }
+        target.restore();
+      }
+    };
+    const place = (y, anchor, length, draw, end=h) => {
+      ctx.save();
+      ctx.resetTransform();
+      ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+      ctx.restore();
       ctx.save();
       ctx.translate(cx,y);
       ctx.scale(scale,length);
       ctx.translate(-150,-anchor);
       draw();
       ctx.restore();
-      if (separate) {
-        if (graphic === 4) paperGrain();
-        target.drawImage(ctx.canvas,0,0,w,h);
-      }
+      if (graphic === 4) paperGrain();
+      target.save();
+      target.beginPath();
+      target.rect(0,0,w,end);
+      target.clip();
+      target.drawImage(ctx.canvas,0,0,w,h);
+      target.restore();
     };
     // Keep untouched rows pixel-identical. The original hands reach below
     // the shirt, so split those rows only if one garment is being replaced.
@@ -900,28 +1228,54 @@ function drawLook(canvas, model, focus, head) {
     if (!hasTop && !hasBottom && !hasShoes) {
       stock(join,base.height);
     } else {
-      const drawShoes = () => place(ankle,418,(878-ankle)/42,footwear);
+      const drawShoes = () => layers.shoes ? illustratedShoes(layers.shoes) : place(ankle,418,(878-ankle)/42,footwear);
       if (!hasShoes) stock(hasBottom || dress ? shoeStart : ankle,base.height);
       else if (shoes !== 4) drawShoes();
-      if (hasBottom || dress) {
-        place(belt,265,legLength,() => {
-          both(leg);
-          if (hasBottom) lower();
+      // The waist belongs behind both garments, including the original trousers.
+      // Taper under the shirt and let each waistband cover the lower edge.
+      if (hasTop && top===11) {
+        place(belt,265,torsoLength,() => {
+          const contour="M110 232H190Q186 248 196 289H104Q114 248 110 232Z";
+          shape(contour,fabric(skin,104,196));
+          if (!flat && !pixel) {
+            const hem=layers.top ? 245 : 259;
+            const shadow=ctx.createLinearGradient(0,hem-3,0,hem+10);
+            shadow.addColorStop(0,"#763a2940");
+            shadow.addColorStop(1,"#763a2900");
+            shape(contour,shadow,null);
+          }
         });
+      }
+      if (hasBottom || dress) {
+        if (dress || !layers.bottom || ![0,2,4,5].includes(bottom)) {
+          place(belt,265,legLength,() => {
+            both(leg);
+            if (hasBottom && !layers.bottom) lower();
+          },hasShoes ? ankle+2 : h);
+        }
+        if (layers.bottom && bottom!==6) illustratedBottom(layers.bottom);
       } else if (hasTop) {
-        const end = drawStockHips(target,base,cx,waist,half,graphic,false);
+        const end = drawStockHips(target,base,cx,waist,half,graphic);
         stock(end,ankle);
       }
       if (hasTop) {
         if (dress) skirtY = 152+(waist+(ankle-waist)*.46-join)/torsoLength;
-        place(join,152,torsoLength,upper);
+        drawArms(longSleeves);
+        if (layers.top) illustratedTop(layers.top);
+        else place(join,152,torsoLength,upper);
+        if (dress) drawArms(false,true);
       } else if (hasBottom) {
         stock(join,waist);
-        drawStockHips(target,base,cx,waist,half,graphic,true);
+        drawArms(false);
       } else {
         stock(join,ankle);
       }
-      if (bottom === 6 && !dress) place(join,152,torsoLength,bib);
+      if (bottom===6 && !dress) {
+        if (layers.bottom) {
+          illustratedBottom(layers.bottom);
+          drawArms(hasTop && longSleeves,true);
+        } else place(join,152,torsoLength,bib);
+      }
       if (hasShoes && shoes === 4) drawShoes();
     }
     fitProportions(canvas,model,head);
@@ -933,8 +1287,10 @@ function drawLook(canvas, model, focus, head) {
     for (let i=0;i<data.length;i+=4) {
       if (!data[i+3] || data[i]+data[i+1]+data[i+2]>750) continue;
       const seed = Math.imul(i>>>2, 0x45d9f3b);
-      const noise = (Math.imul(seed ^ seed>>>16, 0x45d9f3b) >>> 24) / 14 - 9;
-      for (let k=0;k<3;k++) data[i+k]+=noise+(255-data[i+k])*.085;
+      const noise = (Math.imul(seed ^ seed>>>16, 0x45d9f3b) >>> 24) / 18 - 7;
+      const x=(i/4)%sheet.width, y=Math.floor(i/4/sheet.width);
+      const wash=.18+.038*Math.sin(x*.055+y*.074+Math.sin(x*.08)*1.3)+.025*Math.sin(y*.12-x*.075);
+      for (let k=0;k<3;k++) data[i+k]+=noise+(255-data[i+k])*wash;
     }
     ctx.putImageData(sheet,0,0);
   }
