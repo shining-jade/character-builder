@@ -70,10 +70,21 @@ const figureProfiles = [
   {ratio:3.8, builds:[[733,205],[729,202]], handBand:85}, // webtoon
   {ratio:3.5, builds:[[802,231],[812,234]], handBand:91}, // flat
   {ratio:3.7, builds:[[733,210],[719,206]], handBand:77}, // watercolour
-  {ratio:3.5, builds:[[759,224],[782,228]]}               // pixel
+  {ratio:3.5, builds:[[759,224],[782,228]]},              // pixel
+  {ratio:3.9}, // layered paper
+  {ratio:3.8}  // crochet
 ];
 
 function figureLandmarks({graphic, gender, age, body = 0, hair = null}) {
+  if (isCraft(graphic)) {
+    const height = body===7 ? 795 : age===0 ? 714 : 750;
+    const headHeight = Math.round(height/figureProfiles[graphic].ratio);
+    const outCrown = Math.round((900-height)*.46), outChin = outCrown+headHeight;
+    const outNeck = outChin+16, outWaist=outNeck+Math.round((height-headHeight)*.36);
+    const sole=outCrown+height;
+    return {cx:256, headHeight, outCrown, outChin, outNeck, outWaist,
+      outHand:outWaist+55, outAnkle:sole-80, sole};
+  }
   const row = graphic*2+gender;
   const [hem, cuff, , tallNeck] = garmentAnchors[row];
   const youth = !body && age === 0;
@@ -194,10 +205,10 @@ function portraitLayer(model, image, hair, cut, base = image) {
   layer.height = hair ? source.height : portraitEnd;
   const c = layer.getContext("2d",{willReadFrequently:true});
   c.drawImage(source,0,0);
-  // The hairstyle art already has the default young adult face. Keep its
-  // original linework on graphic styles with hard edges.
+  // The hairstyle art already has the young adult face. A second portrait
+  // can leave disconnected bangs and an extra lip inside the mask.
   const compact = flat || pixel;
-  if (hair && !(compact && age === 1)) {
+  if (hair && (age !== 1 || graphic===1)) {
     const features = document.createElement("canvas");
     features.width = layer.width;
     features.height = layer.height;
@@ -358,8 +369,8 @@ function paintFrames(ctx, head, model) {
   ctx.lineJoin = ctx.lineCap = "round";
   ctx.translate(head.eyeX,head.eyeY);
   ctx.scale(head.eyeGap,head.eyeGap);
-  const ink = ["#3c2924","#392827","#332537","#171213","#583f33","#231828"][model.graphic];
-  const weight = [.115,.13,.115,.17,.11,.21][model.graphic];
+  const ink = ["#3c2924","#392827","#332537","#171213","#583f33","#231828","#442d27","#42322d"][model.graphic];
+  const weight = [.115,.13,.115,.17,.11,.21,.105,.13][model.graphic];
   const metal = kind===4 ? "#6f797f" : ink;
   ctx.lineWidth = kind===4 ? .055 : weight;
   ctx.strokeStyle = metal;
@@ -660,6 +671,7 @@ async function garmentLayers(model,focus) {
 // The same renderer supplies the detail tiles, full look, and the clipboard.
 function drawLook(canvas, model, focus, head, layers={}) {
   const { graphic, gender, body, top, bottom, shoes, topColor, bottomColor, shoesColor } = model;
+  const craft = isCraft(graphic);
   const pixel = graphic === 5, flat = graphic === 3;
   const target = canvas.getContext("2d",{willReadFrequently:!focus});
   if (focus && layers[focus]) {
@@ -674,7 +686,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
     bottom: bottom === 6 ? [54, 155, 192, 216] : [57, 252, 186, 184],
     shoes: [58, 375, 184, 101]
   };
-  const [x, y, w, h] = areas[focus] || [0, 0, head.base.width, head.base.height];
+  const [x, y, w, h] = areas[focus] || (craft ? [0,0,512,900] : [0, 0, head.base.width, head.base.height]);
   const res = focus ? (pixel ? .34 : 1.6) : 1;
   canvas.width = Math.round(w * res);
   canvas.height = Math.round(h * res);
@@ -683,7 +695,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
   target.imageSmoothingEnabled = !pixel;
   // Composite transparent garment layers onto the body in drawing order.
   // The original illustration bypasses pixel scaling and paper grain.
-  const separate = !focus && (model.hasTop || model.hasBottom || model.hasShoes);
+  const separate = !craft && !focus && (model.hasTop || model.hasBottom || model.hasShoes);
   const ctx = separate ? document.createElement("canvas").getContext("2d",{willReadFrequently:true}) : target;
   if (separate) {
     ctx.canvas.width = Math.round(w/(pixel ? 5 : 1));
@@ -694,9 +706,9 @@ function drawLook(canvas, model, focus, head, layers={}) {
     ctx.translate(-x,-y);
   }
   ctx.lineJoin = ctx.lineCap = "round";
-  const ink = ["#634435", "#663f32", "#3b2731", "#130e0d", "#664b44", "#241a35"][graphic];
-  const outline = [.35, .48, 1.23, 4.2, 1.1, 4.2][graphic];
-  const skin = ["#ffca9b","#ffcdab","#ffe1ce","#ffe2ca","#ffdfbd","#ffcfab"][graphic];
+  const ink = ["#634435", "#663f32", "#3b2731", "#130e0d", "#664b44", "#241a35","#5a362e70","#54302366"][graphic];
+  const outline = [.35, .48, 1.23, 4.2, 1.1, 4.2,.68,.8][graphic];
+  const skin = ["#ffca9b","#ffcdab","#ffe1ce","#ffe2ca","#ffdfbd","#ffcfab","#ffd0a6","#ffcfa2"][graphic];
   const shade = (color, n) => {
     const num = parseInt(color.slice(1), 16);
     const channel = off => {
@@ -709,7 +721,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
   function fabric(color, a, b) {
     if (flat) return color;
     const paint = ctx.createLinearGradient(a,0,b,0);
-    const amount = graphic === 4 ? .43 : 1;
+    const amount = graphic === 4 ? .43 : graphic===6 ? .21 : 1;
     const stops = pixel
       ? [[0,-.12],[.12,-.12],[.12,0],[.83,0],[.83,-.16],[1,-.16]]
       : graphic===2 ? [[0,-.22],[.11,-.08],[.16,-.08],[.16,.04],[.4,.13],[.8,.02],[.83,-.13],[1,-.24]]
@@ -719,12 +731,21 @@ function drawLook(canvas, model, focus, head, layers={}) {
     for (const [at,d] of stops) {
       paint.addColorStop(at,shade(color, d*amount));
     }
-    if (graphic<2 && color!==skin) litMaterials.add(paint);
+    if ((graphic<2 || craft) && color!==skin) litMaterials.add(paint);
     return paint;
   }
   function shape(d, color, line = ink, weight = outline) {
     const path = new Path2D(d);
-    if (color) { ctx.fillStyle = color; ctx.fill(path); }
+    if (color) {
+      if (craft && litMaterials.has(color)) {
+        ctx.save();
+        ctx.shadowColor="#3b1d0e66";
+        ctx.shadowBlur=graphic===6 ? 3 : 5;
+        ctx.shadowOffsetY=3;
+      }
+      ctx.fillStyle = color; ctx.fill(path);
+      if (craft && litMaterials.has(color)) ctx.restore();
+    }
     // A soft inner shadow and a lit upper rim give rounded seams to the
     // figurine and the glossy animation style. Keep the silhouette transparent.
     if (litMaterials.has(color)) {
@@ -807,6 +828,17 @@ function drawLook(canvas, model, focus, head, layers={}) {
   function trousers() {
     const c=bottomColor, denim=bottom===0;
     const edge=shade(c,-.35);
+    if (craft && denim) {
+      both(()=>{
+        shape("M99 265H151V303L143 412Q121 418 99 411L97 313Z",fabric(c,96,150));
+        shape("M100 276H123Q121 298 98 298Z",shade(c,-.12),edge,.8);
+        detail("M100 300Q123 299 126 278",shade(c,.4),1.2);
+        shape("M98 404Q123 409 144 405L144 418Q123 423 98 418Z",shade(c,.19),edge,.95);
+      });
+      detail("M142 280V297Q143 302 150 302V278",edge,1.2);
+      stud(150,287,2.5,"#e2b577");
+      return;
+    }
     if (bottom===4) {
       // Pressed slacks fall straight to the shoe, without a denim cuff.
       shape("M100 265H200Q206 291 205 315L208 418Q181 424 158 419L150 302L142 419Q119 424 92 418L95 315Q94 291 100 265Z",fabric(c,92,208));
@@ -845,7 +877,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
   function shoe() {
     if (shoes===2 || shoes===9) return trainers();
     const c = shoesColor, paint = fabric(c,80,145);
-    const sole = shade(c,-.44);
+    const sole = shade(c,craft && shoes===0 ? -.12 : -.44);
     if (shoes===4) {
       shape("M99 386 Q120 391 143 386L145 443H96Z",paint);
       detail("M99 394Q120 399 143 394 M100 403L141 413 M141 403L100 413",shade(c,-.4),2.6);
@@ -1021,7 +1053,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
       tint("M100 185L87 210L100 216L110 198Z");
       detail("M"+(edge+4)+" 205Q89 212 100 212",shade(inner,-.32));
     };
-    if (focus) both(()=>drawSide(null));
+    if (focus || craft) both(()=>drawSide(null));
     else for (const hand of arms.hands) {
       ctx.save();
       if (hand.side===1) { ctx.translate(300,0); ctx.scale(-1,1); }
@@ -1030,7 +1062,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
     }
     // Draw the rear rim behind the skin and below the portrait cut.
     if(top===0) shape("M102 172Q93 161 104 154Q115 153 150 154Q185 153 196 154Q207 161 198 172L151 187Z",shade(c,-.35));
-    if (!focus) {
+    if (!focus && !craft) {
       // The scan locates the inner edge. Centre the bold cartoon stroke on it.
       const inset = flat ? outline/2 : 0;
       const neckScale = scale*bodyScale;
@@ -1107,7 +1139,7 @@ function drawLook(canvas, model, focus, head, layers={}) {
         shape("M103 237H134V260Q119 268 103 260Z",shade(c,.09),edge,2.5);
         detail("M104 242H133",edge,2);
       });
-      for(let y=217;y<274;y+=22)stud(150,y,4.3,"#ffedc5");
+      for(let y=217;y<274;y+=(craft ? 18 : 22))stud(150,y,4.3,"#ffedc5");
     } else if(top===3) {
       both(()=>{
         shape("M95 172L123 160L151 224L151 279L95 288Q100 209 95 172Z",fabric(c,95,150));
@@ -1144,6 +1176,10 @@ function drawLook(canvas, model, focus, head, layers={}) {
   // Detail tiles use garment coordinates. The full preview always uses the
   // original artwork's canvas, even when only one accessory has been picked.
   let scale = 1, bodyScale = 1, torsoLength = 1, arms, skirtY = 353;
+  if (craft) {
+    drawCraft(ctx,model,focus,head?.base,{upper,lower,footwear,bib,both,leg,shape,fabric,skin});
+    return;
+  }
   if (focus) {
     if (focus === "top") upper();
     if (focus === "bottom") {
@@ -1498,4 +1534,243 @@ function drawLook(canvas, model, focus, head, layers={}) {
     }
     ctx.putImageData(sheet,0,0);
   }
+}
+
+// The four craft illustrations supply the portrait and a swatch of their own
+// material. Clothes use the same vector patterns as the other paper dolls.
+const isCraft = id => id===6 || id===7;
+const craftPath = m => "assets/options/craft/"+(m.graphic===6?"paper":"yarn")+"-"+(m.gender?"f":"m")+".webp";
+const craftImages = new Map();
+function craftSource(model) {
+  const path=craftPath(model);
+  if (!craftImages.has(path)) {
+    craftImages.set(path,loadImage(path).catch(e=>{craftImages.delete(path); throw e;}));
+  }
+  return craftImages.get(path);
+}
+
+const craftSwatches = new WeakMap();
+function craftTexture(ctx,image,yarn) {
+  if (!craftSwatches.has(image)) {
+    // The inside of the left trouser leg has no seams or highlights.
+    const tile=document.createElement("canvas");
+    const n=tile.width=tile.height=yarn ? 54 : 78;
+    const t=tile.getContext("2d");
+    t.drawImage(image,355,1090,84,84,0,0,n,n);
+    const patch=t.getImageData(0,0,n,n), data=patch.data;
+    let sum=0;
+    for(let i=0;i<data.length;i+=4) sum+=data[i+1];
+    const mid=sum/(n*n);
+    for(let i=0;i<data.length;i+=4) {
+      const d=data[i+1]-mid, light=d>0;
+      data[i]=light ? 255 : 55;
+      data[i+1]=light ? 250 : 26;
+      data[i+2]=light ? 223 : 16;
+      data[i+3]=Math.min(yarn?71:34,Math.abs(d)*(yarn?1.85:2));
+    }
+    t.putImageData(patch,0,0);
+    craftSwatches.set(image,tile);
+  }
+  ctx.save();
+  ctx.resetTransform();
+  ctx.globalCompositeOperation="source-atop";
+  ctx.fillStyle=ctx.createPattern(craftSwatches.get(image),"repeat");
+  ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.restore();
+}
+
+function drawCraft(ctx,m,focus,image,parts) {
+  const {upper,lower,footwear,bib,both,leg,shape,fabric,skin}=parts;
+  const yarn=m.graphic===7;
+  const {cx,outCrown,outChin,outNeck,outWaist,sole,headHeight}=figureLandmarks(m);
+  ctx.save();
+  ctx.resetTransform();
+  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.restore();
+  if (focus) {
+    if (focus==="top") upper();
+    if (focus==="bottom") { lower(); if (m.bottom===6) bib(); }
+    if (focus==="shoes") footwear();
+    craftTexture(ctx,image,yarn);
+  } else {
+    const sx=(yarn?1.45:1.34)*[1,.81,1.22,.9,1.18,1.11,1.04,.97][m.body]*(m.age===0 ? .95 : 1);
+    const place=(start,end,y,last,draw)=>{
+      ctx.save();
+      ctx.translate(cx,y);
+      ctx.scale(sx,(last-y)/(end-start));
+      ctx.translate(-150,-start);
+      draw();
+      ctx.restore();
+    };
+    const dress=m.top===4;
+    const legs=draw=>place(267,418,outWaist-26,sole-64,draw);
+    const torso=draw=>place(158,285,outNeck,outWaist,draw);
+    legs(()=>{
+      if(dress || ![0,2,4,5].includes(m.bottom)) both(leg);
+      if (!dress) lower();
+    });
+    place(418,459,sole-64,sole,footwear);
+    torso(()=>{
+      // Neck is behind both the head and the collar. The shirt hem covers
+      // the waistband, except for a cropped top.
+      shape("M133 126H167V154Q167 159 180 164L150 191L120 164Q133 159 133 154Z",fabric(skin,126,174));
+      if (m.top===11) shape("M106 225H194V280H106Z",fabric(skin,106,194));
+      both(()=>{
+        const start=m.top===10 ? 171 : 192;
+        const arm="M107 "+start+"Q80 "+(start-4)+" 78 211Q68 252 74 288C70 300 73 314 83 317Q91 319 89 309Q99 313 94 292Q91 282 96 251L110 207Z";
+        shape(arm,fabric(skin,70,105));
+      });
+      upper();
+      if (!dress && m.bottom===6) bib();
+    });
+    craftTexture(ctx,image,yarn);
+    drawCraftPortrait(ctx,m,image,cx,outCrown,headHeight);
+  }
+  ctx.save();
+  ctx.resetTransform();
+  ctx.globalCompositeOperation="destination-over";
+  ctx.fillStyle="#fff";
+  ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.restore();
+}
+
+// Measurements are in source pixels: mid-eye, pupil half-distance, crown,
+// chin and the lowest safe crop above the original yellow collar.
+const craftPoints=[
+  [[474,325,45,108,461,471],[474,340,55,92,466,487]],
+  [[470,335,49,90,466,473],[469,340,58,88,472,493]]
+];
+function drawCraftPortrait(ctx,m,image,cx,crown,height) {
+  const yarn=m.graphic===7;
+  const [mx,my,gap,top,jaw,end]=craftPoints[+yarn][m.gender];
+  const hair=m.hair;
+  const custom=hair!=null && hair!==(m.gender?4:0);
+  // Include the raised bun and the layered fringe in crown-to-chin height.
+  const rise=hair===8 ? 289 : custom && !m.gender ? 241 : my-top;
+  const sy=height/(jaw-my+rise);
+  const sx=sy*([1,1.08,1.125,.93][m.face]||1)*(m.age===0?1.045:1);
+  const eyeY=crown+rise*sy;
+  const color=m.haircolor;
+  const base=[[34,29,31],[231,184,92],[125,72,41],[79,42,31],[174,111,70],[196,119,47],[121,107,101],[213,192,148]][color]
+    || [[72,42,28],[72,42,28],[67,40,28],[67,40,28],[121,104,99],[167,159,149],[225,218,204]][m.age];
+  const portrait=document.createElement("canvas");
+  portrait.width=500;portrait.height=end-top+8;
+  const c=portrait.getContext("2d");
+  c.drawImage(image,mx-250,top-8,500,portrait.height,0,0,500,portrait.height);
+  if (color!=null || m.age>=4 || custom) {
+    const pixels=c.getImageData(0,0,500,portrait.height), d=pixels.data;
+    for(let y=0;y<portrait.height;y++) for(let x=0;x<500;x++){
+      const k=(500*y+x)*4;
+      if(!d[k+3]) continue;
+      const dx=Math.abs(x-250),dy=y+top-8-my;
+      // Keep brows and lashes out of the hair mask. The locks behind
+      // the jaw extend inwards to the sides of the neck.
+      const eye=((dx-gap)/49)**2+(dy/40)**2;
+      const brow=((dx-gap)/43)**2+((dy+49)/20)**2;
+      if(eye<1 || brow<1 || (dy>38 && dy<95 && dx<57)) continue;
+      const v=d[k]*.35+d[k+1]*.5+d[k+2]*.15;
+      const blend=Math.max(0,Math.min(1,(161-d[k])/48));
+      if(custom && dy>0) {d[k+3]*=1-blend;continue}
+      for(let j=0;j<3;j++) d[k+j]+=blend*(base[j]+(v-48)*.98-d[k+j]);
+    }
+    c.putImageData(pixels,0,0);
+  }
+  ctx.save();
+  ctx.translate(cx,eyeY);
+  ctx.scale(sx,sy);
+  const rgb=n=>"rgb("+base.map(k=>Math.min(255,Math.max(0,k+n))).join(",")+")";
+  // Individual ribbons of paper or strands of twisted wool.
+  function lock(path,width) {
+    const p=new Path2D(path);
+    ctx.save();
+    ctx.lineCap="round";
+    ctx.lineJoin="round";
+    ctx.shadowColor="#30190c68";ctx.shadowBlur=2;ctx.shadowOffsetY=2;
+    for(const [size,tone] of [[width+3,-30],[width,-10],[width*.75,0],[width*.38,14]]) {
+      ctx.lineWidth=size;ctx.strokeStyle=rgb(tone);ctx.stroke(p);
+      ctx.shadowColor="transparent";
+    }
+    if(yarn){
+      ctx.lineWidth=width*.78;ctx.setLineDash([3,6]);ctx.strokeStyle="#f4dfb532";ctx.lineCap="butt";ctx.stroke(p);
+    }
+    ctx.restore();
+  }
+  if(custom){
+    // A curved backing joins the hairline to the ears on tied styles.
+    ctx.fillStyle=rgb(-12);
+    ctx.beginPath();
+    ctx.ellipse(0,-19,143,109,0,0,Math.PI*2);
+    ctx.fill();
+    for(const side of [-1,1]){
+      ctx.save();ctx.scale(side,1);
+      if(hair===1 || hair===4 || hair===3) {
+        const length=hair===3 ? 285 : hair===1 ? 172 : 111;
+        for(let i=0;i<8;i++){
+          const a=75+i*14;
+          const turn=hair===3 ? " q-22 54 5 94 t-32 107" : " Q"+a+" "+length+" "+(a-27)+" "+(length-i*2);
+          lock("M"+(90+i*10)+" -68 Q"+(a+46)+" -12 "+a+" "+(hair===3?68:78)+turn,26);
+        }
+      }
+      if(hair===6 || (hair===5 && side===1)){
+        const a=hair===5 ? -134 : 31;
+        for(let i=0;i<6;i++)lock("M92 "+a+" C"+(246-i*12)+" "+a+" "+(146+i*12)+" 135 "+(174+i*8)+" 173 Q193 251 142 229",29);
+      }
+      if(hair===2)for(let i=0;i<10;i++){
+        const x=138+19*Math.sin(i*4),y=i*24-154;
+        lock("M"+x+" "+y+" q74 -25 47 32 t-35 -2 q9 -23 23 -9",31);
+      }
+      ctx.restore();
+    }
+    if(hair===8){
+      for(let i=0;i<6;i++)lock("M-67 -195 Q"+(-55+i*16)+" "+(-340+i*18)+" 65 -196",38);
+    }
+    if(hair===7)for(let i=0;i<10;i++){
+      const dir=i%2?1:-1;
+      lock("M"+(131-dir*20)+" "+(32+i*26)+" q"+(dir*64)+" 8 "+(dir*31)+" 47",42-i*2);
+    }
+    // Use just the original face inside a new hairstyle. Never draw a second mouth.
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-188,-250);
+    ctx.lineTo(188,-250);
+    ctx.lineTo(188,-120);
+    ctx.quadraticCurveTo(178,-33,146,0);
+    ctx.lineTo(160,67);
+    ctx.lineTo(100,100);
+    ctx.lineTo(48,jaw-my+6);
+    ctx.lineTo(-48,jaw-my+6);
+    ctx.lineTo(-100,100);
+    ctx.lineTo(-160,67);
+    ctx.lineTo(-146,0);
+    ctx.quadraticCurveTo(-178,-33,-188,-120);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(portrait,-250,top-8-my);
+    ctx.restore();
+    if (hair===0 || hair===1 || hair===8 || !m.gender) for(const side of [-1,1]){
+      ctx.save();ctx.scale(side,1);
+      for(let i=0;i<6;i++){
+        const part=hair===0 ? -42*side : -9;
+        const y=-145-i*13-(side===1?6:0);
+        lock("M"+part+" "+y+" C"+(51+i*10)+" "+(y-33)+" "+(103+i*8)+" "+(-33-i*16)+" "+(135+i*7)+" "+(-49+i*6),36);
+      }
+      ctx.restore();
+    }
+    if(hair===2)for(let i=0;i<9;i++){
+      lock("M"+(i*32-142)+" "+(-122-24*Math.sin(i*.41))+" q-23 -42 13 -46 q46 5 16 42 q-24 13 -19 -8",29);
+    }
+  }else ctx.drawImage(portrait,-250,top-8-my);
+  if(m.age>=2){
+    ctx.lineWidth=2.1;ctx.strokeStyle="rgba(112,58,28,"+(.09*(m.age-1))+")";
+    for(const side of [-1,1]){
+      ctx.save();ctx.scale(side,1);
+      for(let i=0;i<Math.min(3,m.age-1);i++){
+        ctx.beginPath();ctx.moveTo(gap+28,12+i*6);ctx.lineTo(gap+40,11+i*9);ctx.stroke();
+      }
+      if(m.age>2){ctx.beginPath();ctx.moveTo(42,69);ctx.quadraticCurveTo(57,75,55,92);ctx.stroke()}
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+  paintFrames(ctx,{eyeX:cx,eyeY,eyeGap:gap*sx},m);
 }

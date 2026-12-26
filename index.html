@@ -366,6 +366,29 @@
       color: var(--teal-dark);
       font-size: .79rem;
     }
+    .compare-styles {
+      background:var(--teal-soft, #eaf9f6); color:var(--teal-dark);
+      display:grid; align-content:center; justify-items:center; gap:10px;
+      border:1px solid var(--teal); border-radius:12px; min-height:150px;
+      font-size:.94rem; font-weight:800; cursor:pointer;
+    }
+    .compare-styles span { display:flex; justify-content:center; }
+    .compare-styles canvas { width:54%; margin:0 -6%; }
+    #styleGallery {
+      width:min(810px,94vw); max-height:88dvh; border:none; border-radius:18px;
+      background:#f4f7f7; padding:0; color:var(--ink); overscroll-behavior:contain;
+    }
+    #styleGallery::backdrop { background:#14253799; }
+    #styleGallery header { position:sticky; top:0; background:white; padding:16px; z-index:1; }
+    #styleGallery h2 { margin:0; font-size:1.1rem; }
+    #styleGallery p { margin:5px 0 0; font-size:.88rem; color:var(--muted); }
+    #styleGallery .icon-btn { float:right; }
+    #stylePairs { display:grid; gap:12px; padding:12px; grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr)); }
+    #stylePairs section { display:grid; gap:6px; padding:12px; background:white; border-radius:12px; text-align:center; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    #stylePairs h3 { margin:0; font-size:1rem; grid-column:1/-1; }
+    #stylePairs button { background:white; color:var(--teal-dark); font-size:.9rem; font-weight:700; padding:0 0 9px; cursor:pointer; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+    #stylePairs button:hover { border-color:var(--teal); }
+    #stylePairs canvas { display:block; width:100%; height:auto; }
     @media (max-width: 520px) {
       .thumb-grid[data-view="graphic"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
       .stage:has([data-view="graphic"]) .detail-card { display: none; }
@@ -1294,6 +1317,15 @@
       </div>
     </div>
 
+    <dialog id="styleGallery" aria-labelledby="styleGalleryTitle">
+      <header>
+        <button type="button" class="icon-btn" aria-label="닫기">×</button>
+        <h2 id="styleGalleryTitle">그림체별 남녀 코디</h2>
+        <p>원하는 캐릭터를 누르면 현재 외형과 의상이 해당 시안으로 바뀝니다.</p>
+      </header>
+      <div id="stylePairs"></div>
+    </dialog>
+
     <nav class="workflow" aria-label="캐릭터 만들기 단계">
       <button type="button" id="baseStep" aria-pressed="true"><b>1</b>기본 캐릭터 만들기</button>
       <button type="button" id="variationStep" aria-pressed="false"><b>2</b>표정·동작 바꾸기</button>
@@ -1426,7 +1458,7 @@
     </main>
   </div>
 
-  <script src="wardrobe.js?v=figure-17"></script>
+  <script src="wardrobe.js?v=figure-18"></script>
   <script>
     const transparentEn = "Export a PNG with a fully transparent background (alpha channel). Keep the character, clothing and props opaque, including white details. Leave clear margins around the silhouette. Do not draw a backdrop, checkerboard, floor or cast shadow.";
     const transparentKo = "투명 배경 PNG로 출력하세요. 배경은 알파값 0으로 비우고 캐릭터와 의상, 소품의 흰색 부분도 불투명하게 유지하세요. 윤곽 주위에 투명 여백을 두고 배경 무늬, 체크무늬, 바닥과 바닥 그림자는 그리지 마세요.";
@@ -1470,12 +1502,13 @@
         desc: "그림체를 고르면 신체 비율이 자동으로 맞춰져요. 선택한 체형과 코디는 유지돼요.",
         template: "Redraw this same character in {value}, same outfit and pose, no text." + " " + transparentEn,
         options: [
-          ["피규어", "3D figurine style, soft studio lighting", "graphic_3d.png", "부드러운 스튜디오 조명의 피규어 스타일"],
-          ["3D 애니메이션", "stylized 3D animated character, big expressive eyes, glossy", "graphic_3danim.png", "크고 표현력 있는 눈의 3D 애니메이션 스타일"],
+          ["3D 캐릭터", "stylized 3D character with sculpted features, expressive eyes, subtle satin finish and soft studio lighting", "graphic_3d.png", "피규어의 입체감과 부드러운 표정을 살린 3D 캐릭터"],
+          ["페이퍼 아트", "layered cut-paper art, stacked matte cardstock, crisp silhouette, visible paper grain, subtle shadows between paper layers only", "graphic_paper.png", "색종이를 겹쳐 오린 듯한 윤곽과 종이 사이의 그림자"],
           ["한국 웹툰", "Korean webtoon style, clean lineart, soft cel shading", "graphic_webtoon.png", "깔끔한 선과 셀 채색이 있는 웹툰 스타일"],
           ["플랫 카툰", "flat cartoon style, bold clean outline, bright colors", "graphic_flat.png", "굵은 외곽선과 밝은 색의 플랫 카툰"],
           ["손그림 수채화", "hand-drawn watercolor illustration, soft pencil lines", "graphic_water.png", "연필선과 수채 질감이 있는 손그림"],
-          ["픽셀아트", "8-bit pixel art character, retro game sprite", "graphic_pixel.png", "레트로 게임 스프라이트처럼 보이는 픽셀아트"]
+          ["픽셀아트", "8-bit pixel art character, retro game sprite", "graphic_pixel.png", "레트로 게임 스프라이트처럼 보이는 픽셀아트"],
+          ["뜨개 인형", "handmade amigurumi crochet doll, interlocking cotton yarn stitches on the face, clothing and shoes, yarn hair, dark safety eyes and embroidered smile", "graphic_yarn.png", "머리부터 신발까지 실의 짜임이 보이는 손뜨개 인형"]
         ]
       },
       {
@@ -1816,7 +1849,10 @@
 
     ];
 
-    const stateKey = "gameStyleCharacterBuilderStateV8";
+    const stateKey = "gameStyleCharacterBuilderStateV9";
+    // Keep source artwork IDs stable when a choice is replaced in the menu.
+    const graphicIds = [0,6,2,3,4,5,7];
+    const currentGraphic = () => graphicIds[state.selections.graphic] ?? previewStyle;
     const resultWidthKey = "gameStyleCharacterBuilderResultWidth";
     const localAppUrl = "http://localhost:8787/index.html";
     const categoryOrder = [
@@ -1876,6 +1912,7 @@
     const openSampleModal = document.querySelector("#openSampleModal");
     const closeSampleModal = document.querySelector("#closeSampleModal");
     const sampleModal = document.querySelector("#sampleModal");
+    const styleGallery = document.querySelector("#styleGallery");
     const sampleModalCopy = document.querySelector("#sampleModalCopy");
     const resultResizer = document.querySelector("#resultResizer");
     const mobileBackToCategories = document.querySelector("#mobileBackToCategories");
@@ -1932,10 +1969,13 @@
       render();
     });
 
+    styleGallery.querySelector("button").onclick=()=>history.back();
+    styleGallery.oncancel=event=>{event.preventDefault(); history.back();};
+
     // History stores views, never a copy of the user's choices or uploaded image.
     function currentView() {
       return { builder: 1, mobilePanel, activeCategory, varying, format,
-        sample: sampleModal.classList.contains("open"), scroll: window.scrollY };
+        gallery:styleGallery.open, sample: sampleModal.classList.contains("open"), scroll: window.scrollY };
     }
 
     function navigate(change, result = false) {
@@ -1944,7 +1984,7 @@
       history.replaceState({ ...entry, ...previous }, "");
       change();
       const view = currentView();
-      const same = ["mobilePanel", "activeCategory", "varying", "format", "sample"]
+      const same = ["mobilePanel", "activeCategory", "varying", "format", "sample", "gallery"]
         .every(key => view[key] === previous[key]) && !!entry?.result === result;
       if (same) return;
       const depth = view.mobilePanel === "options" && !view.varying
@@ -1958,6 +1998,8 @@
       mobilePanel = view.mobilePanel;
       format = view.format;
       sampleModal.classList.toggle("open", view.sample);
+      if (view.gallery) showStyleGallery();
+      else styleGallery.close();
       switchStep(view.varying);
       updateMobilePanel();
       if (view.result) document.querySelector(".result").scrollIntoView({block:"start"});
@@ -2130,9 +2172,11 @@
     function loadState() {
       try {
         const current = readPreference(stateKey);
-        const saved = JSON.parse(current || readPreference("gameStyleCharacterBuilderStateV7") || "{}");
+        const previous = !current && readPreference("gameStyleCharacterBuilderStateV8");
+        const saved = JSON.parse(current || previous || readPreference("gameStyleCharacterBuilderStateV7") || "{}");
         const preferences = saved.selections || {};
-        if (!current) preferences.usage = [0, 1, null, null, 2, 3][preferences.usage] ?? null;
+        if (!current && Number(preferences.graphic)===1) preferences.graphic = 0;
+        if (!current && !previous) preferences.usage = [0, 1, null, null, 2, 3][preferences.usage] ?? null;
         const selections = normalizeSelections(preferences, categories);
         if (selections.top === 4) selections.bottom = selections.bottomColor = null;
         const context = normalizeSelections(preferences, variationCategories.filter(c => contextKeys.includes(c.key)));
@@ -2270,7 +2314,7 @@
 
     // Unselected fields use preview defaults only. Never add these to the prompt.
     function personPath(overrides = {}) {
-      const { graphic, gender, age } = { ...state.selections, ...overrides };
+      const { graphic, gender, age } = { ...state.selections, graphic:currentGraphic(), ...overrides };
       return `assets/options/people/${graphic ?? previewStyle}-${gender === 1 ? "f" : "m"}-${age ?? 1}.webp`;
     }
 
@@ -2283,8 +2327,9 @@
       return [styleCaption(), getCategory("age").options[state.selections.age ?? 1][0]].join(" · ");
     }
 
-    function optionPath(key, index, selection = state.selections) {
-      if (identityKeys.includes(key)) return personPath({ [key]: index });
+    function optionPath(key, index, selection = null) {
+      if (identityKeys.includes(key)) return personPath({ [key]: key==="graphic" ? graphicIds[index] : index });
+      if (!selection) selection = { ...state.selections, graphic: currentGraphic() };
       const sex = selection.gender === 1 ? "f" : "m";
       if (illustrationKeys.includes(key)) {
         return `assets/options/${key}/${selection.graphic ?? previewStyle}-${sex}-${index}.webp`;
@@ -2296,6 +2341,23 @@
     // Adjust full-body examples at display time. Compositing still uses
     // the unscaled source files so the same adjustment is applied only once.
     function figureExample(path, alt = "") {
+      // Craft thumbnails share the same live layers as the full preview.
+      const craft = /^assets\/options\/(people|body|face|hair|haircolor|glasses)\/([67])-([mf])-(\d+)\.webp$/.exec(path);
+      if (craft) {
+        const [,group,id,sex,index]=craft;
+        const key=group==="people" ? "age" : group;
+        const model=outfitModel({...defaultSelections,graphic:+id,gender:+(sex==="f"),[key]:+index});
+        const source=outfitPreview(model,"",alt);
+        if (key==="age" || key==="body") return source;
+        const tile=source.cloneNode();
+        tile.width=tile.height=320;
+        tile.ready=source.ready.then(ready=>{
+          if (!ready) return null;
+          tile.getContext("2d").drawImage(source,86,12,340,340,0,0,320,320);
+          return tile;
+        });
+        return tile;
+      }
       const match = /^assets\/options\/(people|body)\/(\d+)-([mf])-(\d+)\.webp$/.exec(path);
       if (!match) return null;
       const [, group, style, sex, option] = match;
@@ -2361,7 +2423,7 @@
 
     function outfitModel(overrides = {}) {
       const s = { ...state.selections, ...overrides };
-      const graphic = s.graphic ?? previewStyle;
+      const graphic = overrides.graphic ?? currentGraphic();
       const illustrated = hasGarmentArt(graphic);
       const dressing = (part, original) => illustrated
         ? s[part] != null || s[part+"Color"] != null
@@ -2372,7 +2434,7 @@
       const model = {
         hair: s.hair, haircolor: s.haircolor, glasses: s.glasses, face: s.face,
         graphic, gender: s.gender ?? 0, age: s.age ?? 1, body: s.body ?? 0,
-        top: s.top ?? 1, bottom: s.bottom ?? 2, shoes: s.shoes ?? (illustrated ? 0 : 9),
+        top: s.top ?? 1, bottom: s.bottom ?? 2, shoes: s.shoes ?? (illustrated || isCraft(graphic) ? 0 : 9),
         hasTop: dressing("top",1),
         hasBottom: s.top!==4 && dressing("bottom",2),
         hasShoes: dressing("shoes",0)
@@ -2419,7 +2481,16 @@
       canvas.className = "option-image" + (model.graphic === 5 ? " pixel" : "");
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", alt);
-      if (focus) {
+      if (isCraft(model.graphic)) {
+        canvas.ready = craftSource(model).then(image => {
+          drawLook(canvas,model,focus,{base:image});
+          return canvas;
+        }).catch(error=>{
+          console.warn("그림체 미리보기 실패",error);
+          canvas.replaceWith(rawOptionImage(craftPath(model),alt));
+          return null;
+        });
+      } else if (focus) {
         canvas.ready = garmentLayers(model,focus).then(layers => {
           drawLook(canvas,model,focus,null,layers);
           return canvas;
@@ -2476,6 +2547,42 @@
       }
     }
 
+    function sampleOutfit(graphic,gender) {
+      return {...defaultSelections,graphic,gender,age:1,hair:gender?4:0,
+        top:9,topColor:4,bottom:0,bottomColor:9,shoes:0,shoesColor:0};
+    }
+
+    function sampleFigure(index,gender) {
+      const model=outfitModel(sampleOutfit(graphicIds[index],gender));
+      return outfitPreview(model,"",getCategory("graphic").options[index][0]+(gender?" 여성":" 남성"));
+    }
+
+    function showStyleGallery() {
+      const pairs=document.querySelector("#stylePairs");
+      if (!pairs.childElementCount) {
+        getCategory("graphic").options.forEach(([name],index)=>{
+          const pair=document.createElement("section");
+          const title=document.createElement("h3");
+          title.textContent=name;
+          pair.append(title);
+          for (const gender of [1,0]) {
+            const button=document.createElement("button");
+            button.type="button";
+            button.append(sampleFigure(index,gender),gender?"여성 적용":"남성 적용");
+            button.onclick=()=>{
+              state.selections=sampleOutfit(index,gender);
+              saveState();
+              history.back();
+            };
+            pair.append(button);
+          }
+          pairs.append(pair);
+        });
+      }
+      if (!styleGallery.open) styleGallery.showModal();
+      styleGallery.scrollTop=0;
+    }
+
     function renderThumbs(category) {
       thumbGrid.innerHTML = "";
       thumbGrid.dataset.view = category.key === "graphic" ? "graphic"
@@ -2509,7 +2616,7 @@
             media.append(dot);
           }
         } else if (category.key === "graphic" && hasLook()) {
-          media.append(outfitPreview(outfitModel({graphic:index}), "", option.ko));
+          media.append(outfitPreview(outfitModel({graphic:graphicIds[index]}), "", option.ko));
         } else media.appendChild(optionImage(option.path));
         button.setAttribute("aria-pressed", String(index === selectedIndex(category)));
 
@@ -2517,7 +2624,7 @@
         label.textContent = option.ko;
         if (category.key === "graphic") {
           const ratio = document.createElement("small");
-          ratio.textContent = figureProfiles[index].ratio + "등신";
+          ratio.textContent = figureProfiles[graphicIds[index]].ratio + "등신";
           label.append(ratio);
         }
         button.append(media, label);
@@ -2532,13 +2639,25 @@
         });
         thumbGrid.appendChild(button);
       });
+      if (category.key==="graphic") {
+        const compare=document.createElement("button");
+        compare.type="button";
+        compare.className="compare-styles";
+        compare.setAttribute("aria-haspopup","dialog");
+        const examples=document.createElement("span");
+        examples.setAttribute("aria-hidden","true");
+        examples.append(sampleFigure(1,1),sampleFigure(6,0));
+        compare.append(examples,"남녀 코디 보기");
+        compare.onclick=()=>navigate(showStyleGallery);
+        thumbGrid.append(compare);
+      }
     }
 
     function renderPrompts() {
       const entries = selectedEntries();
       renderReferenceList(entries);
       const graphicEntry = entries.find(({ category }) => category.key === "graphic");
-      const ratio = graphicEntry && figureProfiles[state.selections.graphic].ratio;
+      const ratio = graphicEntry && figureProfiles[currentGraphic()].ratio;
       const englishParts = buildEnglishParts(entries);
       const koreanParts = entries.map(({ category, option }) => `${category.label} ${option.ko}`);
       if (state.selections.body === 7) koreanParts.push("다리를 과장하지 않고 그림체에 맞는 균형 잡힌 비율");

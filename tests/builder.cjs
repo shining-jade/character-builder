@@ -111,7 +111,7 @@ async function checkOriginalArtwork(page) {
 async function checkChinHeight(page) {
   const failures = await page.evaluate(async () => {
     const errors = [];
-    for (let graphic=0; graphic<6; graphic++) for (let gender=0; gender<2; gender++) {
+    for (let graphic=0; graphic<figureProfiles.length; graphic++) for (let gender=0; gender<2; gender++) {
       for (const body of [0,7]) for (const hair of [null,0,1,4,8]) {
         const look = {graphic,gender,body,hair,age:2};
         const model = outfitModel(hair===null ? look : {...look,haircolor:1,glasses:2,
@@ -433,7 +433,8 @@ async function checkStyleProportions(page) {
   await page.click("#resetAll");
   const result = await page.evaluate(async () => {
     const errors = [];
-    const ratios = [4,3.6,3.8,3.5,3.7,3.5];
+    const ratios = [4,3.9,3.8,3.5,3.7,3.5,3.8];
+    if (getCategory("graphic").options.length!==ratios.length) errors.push("graphic count");
     const choices = {gender:1, age:2, hair:3, glasses:1, top:9, topColor:4, bottom:4, bottomColor:10};
     Object.assign(state.selections,choices);
     openCategory("graphic");
@@ -456,6 +457,79 @@ async function checkStyleProportions(page) {
     return errors;
   });
   assert.deepEqual(result,[]);
+  await page.click("#resetAll");
+}
+
+async function checkCraftStyles(page) {
+  const results = await page.evaluate(async () => {
+    const errors = [];
+    const v8="gameStyleCharacterBuilderStateV8";
+    const original=localStorage.getItem(stateKey);
+    localStorage.removeItem(stateKey);
+    for(const graphic of [0,1,2,3,4,5]){
+      localStorage.setItem(v8,JSON.stringify({selections:{graphic,gender:1,top:9,usage:1}}));
+      const restored=loadState();
+      if(restored.selections.graphic!==(graphic===1 ? 0 : graphic) ||
+        restored.selections.top!==9 || restored.context.usage!==1) errors.push(["migration",graphic]);
+    }
+    localStorage.removeItem(v8);
+    if(original) localStorage.setItem(stateKey,original);
+    for (const graphic of [1,6]) for (const gender of [0,1]) {
+      state.selections={...defaultSelections,graphic,gender};
+      saveState();
+      if(loadState().selections.graphic!==graphic) errors.push(["reload",graphic]);
+      const id=currentGraphic();
+      if(!isCraft(id)) errors.push(["mapping",graphic]);
+      for(const key of ["age","body","face","hair","haircolor","glasses","top","bottom","shoes"]){
+        const unique=new Set();
+        for(const index of getCategory(key).options.keys()){
+          const model=outfitModel({[key]:index});
+          const full=await outfitPreview(model).ready;
+          if (!full || full.width!==512 || full.height!==900) throw Error(key+" preview");
+          const fit=figureLandmarks(model);
+          const ctx=full.getContext("2d");
+          if (ctx.getImageData(0,0,512,2).data.some(v=>v<240)) errors.push(["clipped",graphic,gender,key,index]);
+          if (ctx.getImageData(256,fit.outChin+4,1,1).data[2]>245) errors.push(["neck",graphic,gender,key,index]);
+          unique.add(full.toDataURL());
+          const tile=clothingKeys.includes(key) ? outfitPreview(model,key) : optionImage(optionPath(key,index));
+          if(!await tile.ready) errors.push(["tile",key,index]);
+        }
+        if(unique.size!==getCategory(key).options.length) errors.push(["duplicate",graphic,gender,key,unique.size]);
+      }
+      Object.assign(state.selections,{hair:3, haircolor:1, glasses:1, top:9, topColor:4, bottom:0, bottomColor:9, shoes:0});
+      const blob=await selectedImagesBlob(selectedImageEntriesForCopy());
+      if(blob.type!=="image/png" || !blob.size) errors.push(["copy",graphic]);
+    }
+    state.selections={...defaultSelections};
+    saveState();
+    render();
+    return errors;
+  });
+  assert.deepEqual(results,[]);
+}
+
+async function checkStyleGallery(page) {
+  await page.click('[data-category-key="graphic"]');
+  await page.click(".compare-styles");
+  const gallery = page.locator("#styleGallery");
+  const cards = gallery.locator("#stylePairs button");
+  assert.equal(await cards.count(),14);
+  await page.goBack();
+  await gallery.waitFor({state:"hidden"});
+  assert.equal(await page.evaluate(()=>state.selections.graphic),null);
+  await page.goForward();
+  await gallery.waitFor();
+  for (let i=0;i<14;i++) {
+    if (i) await page.click(".compare-styles");
+    const button=cards.nth(i);
+    const sample=await button.locator("canvas").evaluate(async c=>(await c.ready).toDataURL());
+    await button.click();
+    await gallery.waitFor({state:"hidden"});
+    const applied=await page.locator("#mainPreview canvas").evaluate(async c=>(await c.ready).toDataURL());
+    assert.ok(sample===applied,"Wrong gallery preview "+i);
+    assert.deepEqual(await page.evaluate(()=>[state.selections.graphic,state.selections.gender]),
+      [Math.floor(i/2),1-i%2]);
+  }
   await page.click("#resetAll");
 }
 
@@ -539,6 +613,8 @@ async function main() {
     await checkGarmentArt(page);
     await checkWaistband(page);
     await checkStyleProportions(page);
+    await checkCraftStyles(page);
+    await checkStyleGallery(page);
     await checkDressSelection(page);
     await checkBuilder(page);
     await page.addInitScript(() => {
