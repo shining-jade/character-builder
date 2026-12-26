@@ -60,7 +60,7 @@ const portraitBounds = [
   [[324,306,306,306,305,306,306], [[29,425],[36,394],[11,407],[11,379],[27,416],[15,415],[15,380],[10,358],[12,432]]]
 ];
 
-// One proportion per graphic, used by the renderer and both prompt languages.
+// One proportion per graphic for the preview renderer.
 // Each pair is [standing height, chin to shirt hem] on the 512x900 canvas.
 // The hand band maps the lower sleeves and fingertips together. The webtoon
 // drawings have longer forearms, extending well below the usual 96px band.

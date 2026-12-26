@@ -443,9 +443,9 @@ async function checkStyleProportions(page) {
       const card = thumbGrid.querySelectorAll(".thumb:not(.reset-thumb)")[graphic];
       const before = await picture(card.querySelector("canvas"));
       card.click();
-      if (!card.textContent.includes(ratio+"등신") ||
-          !mainPrompt.value.includes("about "+ratio+" heads tall") ||
-          !koreanPrompt.value.includes("약 "+ratio+"등신")) errors.push([graphic,"ratio label"]);
+      if (card.textContent.trim()!==getCategory("graphic").options[graphic][0] ||
+          /등신|heads tall/i.test(mainPrompt.value+koreanPrompt.value)) errors.push([graphic,"ratio label"]);
+      if (figureProfiles[currentGraphic()].ratio!==ratio) errors.push([graphic,"preview ratio"]);
       if (before!==await picture(mainPreview.querySelector("canvas")) ||
           before!==await picture(document.querySelector("#mobileCharacter canvas")))
         errors.push([graphic,"preview mismatch"]);
